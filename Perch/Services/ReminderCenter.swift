@@ -22,6 +22,20 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Fires a notification immediately. Used when Perch acts on your behalf
+    /// and you need to know without opening the app.
+    func notify(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        center.add(UNNotificationRequest(
+            identifier: "perch.event.\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        ))
+    }
+
     /// Ensure the pending notification for `task` matches its current state:
     /// schedules one if eligible, cancels any existing one otherwise.
     func refresh(for task: TaskItem) {

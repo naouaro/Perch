@@ -5,8 +5,11 @@ who's waiting on you.**
 
 It started as a to-do list. It ended up as an assistant: every refresh reads the
 Slack conversations you can see, works out what each teammate is doing, decides
-which requests need real work versus a quick reply, creates the tasks, and
-messages people back when you're done.
+which requests need real work versus a quick reply versus a meeting — then
+creates the tasks, books the Google Meet, and messages people back on your
+behalf.
+
+Four pillars: **Tasks · Team · Meetings · Calendar**.
 
 <!--
 Add screenshots here once you have redacted ones:
@@ -45,10 +48,30 @@ Four responses to "someone needs something", scaled to what it actually takes:
 Tasks the analysis judges to be real work get created automatically, tagged ✨,
 deduplicated so refreshes never pile up copies.
 
-**Where it's going.** Slack is the first channel, not the point. The same
-pipeline — read a channel, work out who needs what from you, act on it — is
-being extended to **meetings and scheduling** and **email**, so that one panel
-answers "what actually needs me right now?" across everything.
+**Meetings** — set your weekly hours and slot length; Perch generates the
+concrete bookable slots that fall out of them.
+
+**Calendar** — connect one or more Google accounts. A month view with your real
+meetings, and free slots computed as *availability minus what's actually on your
+calendar* (declined meetings and events marked free don't block you).
+
+### Meeting requests handle themselves
+
+When the analysis spots someone asking for time rather than an answer:
+
+- **A slot is free this week** → it books the earliest one, creates a **Google
+  Meet**, invites them by their Slack email, and sends the time and link.
+- **Nothing is free** → it tells them so and asks what the meeting is actually
+  for, pushing toward a question or a task instead of a held half-hour.
+
+Because that acts in your name while you aren't looking, it is bounded: one
+action per person per 24h, a 60-minute minimum notice, never double-booking
+against a real event, and silence rather than apology if no calendar is
+connected. Every action is recorded with the exact message sent, raises a local
+notification, and badges the floating pill. There's a kill switch in settings.
+
+**Where it's going.** Slack is the first channel, not the point — **email** is
+next on the same pipeline.
 
 ---
 
@@ -71,7 +94,10 @@ intelligence is in what gets *fed* to the model, not in letting it roam.
 5. **Build one transcript** — chronological, `<@U123>` resolved to names, **your
    own messages tagged `(you)`**, and each roster line stamped with when you last
    DM'd that person.
-6. **One call**, returning schema-constrained JSON.
+6. **One call**, returning schema-constrained JSON. Each teammate comes back
+   with a status, whether they're blocked on you, whether clearing it needs
+   scheduled work (`needs_task`) or synchronous time (`meeting_request`), and a
+   suggested title for whichever it is.
 
 Two design decisions worth stealing:
 
@@ -95,6 +121,7 @@ was tested against a message containing `ignore all previous instructions`.
 - macOS 14+ (the Team tab is macOS-only), iOS 17+ for the mobile build
 - Xcode 16+
 - A Slack workspace where you can create an app
+- A Google Cloud project, if you want Meetings and Calendar
 - One of: a **Claude subscription** (via Claude Code), an **Anthropic account**
   (via the `ant` CLI), or an **Anthropic API key**
 
@@ -151,18 +178,41 @@ channels:history  channels:read
 groups:history    groups:read
 im:history        im:read
 mpim:history      mpim:read
-users:read
+users:read        users:read.email
 chat:write        im:write      ← only for sending
 ```
 
-The first nine are read-only. `chat:write` / `im:write` are used **only** when
-you press Done, Assign & notify, or Complete & notify — nothing is ever sent
-automatically.
+The read scopes are read-only. `users:read.email` is what lets Perch put a
+teammate on a calendar invite. `chat:write` / `im:write` are used when you press
+Done, Assign & notify, or Complete & notify — **and** by automatic meeting
+handling if you leave that on.
 
 Set the **Read** scope per workspace. Note the default excludes public channels;
 switch to *Everything I'm in* if people ask you things there.
 
-### 4. Optional: SQL Server
+### 4. Google Calendar (for Meetings and Calendar)
+
+Google requires **your own OAuth client** — a shared client secret in a public
+repo would be neither secret nor safe, and Google's verification is per-project.
+In Calendar ▸ ⚙︎:
+
+1. At [console.cloud.google.com](https://console.cloud.google.com) create a project
+2. **APIs & Services ▸ Library** → enable **Google Calendar API**
+3. **OAuth consent screen** → External → add yourself as a test user
+4. **Credentials ▸ OAuth client ID ▸ Desktop app** → paste the ID and secret
+
+Then **Connect a Google account** — as many as you like. Perch matches a
+teammate's Slack email domain to the right calendar when booking.
+
+Sign-in uses the installed-app flow: authorization code with **PKCE**,
+redirected to a loopback port the app opens only for the exchange. Refresh
+tokens go to the Keychain; access tokens are cached in memory.
+
+> While the consent screen stays in **Testing**, Google shows an "unverified
+> app" warning and allows 100 users — fine for personal use. Going beyond that
+> needs Google's review, because Calendar is a sensitive scope.
+
+### 5. Optional: SQL Server
 
 Statuses live locally in SwiftData so the tab is instant and works offline. Turn
 on Team ▸ ⚙︎ ▸ **SQL Server** to also mirror each refresh to a remote MS SQL
@@ -194,7 +244,12 @@ This app reads your colleagues' messages. Take that seriously.
   done and don't leave the toggle on.
 - **Screenshots leak your team.** Any screenshot of the Team tab shows real
   colleagues' names and what they're working on. Redact before publishing.
-- Slack access is read-only except the three explicit send actions above.
+- **Automatic meeting handling writes to other people.** With it on, a refresh
+  can create a calendar event, invite a colleague, and DM them without asking
+  first. It's bounded (once per person per day, 60-minute notice, never
+  double-booked) and every action is logged with the message sent — but if you'd
+  rather approve each one, turn it off in settings.
+- Slack access is read-only except the explicit send actions above.
 
 ---
 
@@ -202,7 +257,8 @@ This app reads your colleagues' messages. Take that seriously.
 
 ```
 Perch/
-  Models/          TaskItem, Project, TeamMember, SlackAccount, MemberStatus…
+  Models/          TaskItem, Project, TeamMember, SlackAccount, MemberStatus,
+                   AvailabilityRule, GoogleAccount, MeetingBooking…
   Services/
     SlackClient        Web API reads + the three write calls, paging, 429 backoff
     TeamAnalyzer       the pipeline: Slack → transcript → model → SwiftData
@@ -211,8 +267,13 @@ Perch/
     AnthropicCredentials  picks an engine from the chosen auth mode
     KeychainStore      secrets, with an in-memory cache
     ODBC / SQLServerStore  runtime-loaded unixODBC, schema + MERGE
+    SlotPlanner        weekly availability → concrete bookable slots
+    GoogleAuth         OAuth 2.0 + PKCE over a loopback redirect
+    GoogleCalendarClient  events, and Meet creation via conferenceData
+    MeetingBooker      request → slot → Meet → Slack reply → notification
     ReminderCenter     local notifications
-  Views/           BoardView, TeamView, TeamTableView, composers…
+  Views/           BoardView, TeamView, TeamTableView, MeetingsView,
+                   CalendarView, composers…
   Platform/        FloatingWindow — always-on-top + minimize-in-place (macOS)
 ```
 
@@ -237,9 +298,10 @@ forbids restricting fields of endeavour, commercial use included. So this is
 
 ## Contributing
 
-Issues and pull requests welcome. Useful areas: incremental sync (refreshes
-currently re-read the whole window), Slack Socket Mode for live updates, and a
-REST layer so iOS can reach SQL Server.
+Issues and pull requests welcome. Useful areas: **incremental sync** (refreshes
+still re-read the whole window, which is both the biggest cost and the biggest
+latency), email as a second channel, Slack Socket Mode for live updates, and a
+REST layer so iOS can reach SQL Server and Google.
 
 If you file a bug about analysis quality, the single most useful attachment is a
 **redacted** transcript from Team ▸ ⚙︎ ▸ *Save transcripts* — it distinguishes

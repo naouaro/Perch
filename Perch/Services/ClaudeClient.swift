@@ -14,6 +14,10 @@ struct MemberVerdict: Decodable {
     let needsTask: Bool
     /// Imperative title for that work; empty when a reply suffices.
     let suggestedTask: String
+    /// They are asking for time with you, not just an answer.
+    let meetingRequest: Bool
+    /// What the meeting would be about, for the invite title.
+    let meetingTopic: String
 
     enum CodingKeys: String, CodingKey {
         case slackUserID = "slack_user_id"
@@ -21,6 +25,8 @@ struct MemberVerdict: Decodable {
         case waitingOnYou = "waiting_on_you"
         case needsTask = "needs_task"
         case suggestedTask = "suggested_task"
+        case meetingRequest = "meeting_request"
+        case meetingTopic = "meeting_topic"
     }
 }
 
@@ -227,7 +233,8 @@ struct ClaudeClient: TeamStatusEngine {
                     "required": [
                         "slack_user_id", "status", "headline",
                         "detail", "waiting_on_you", "confidence", "evidence",
-                        "needs_task", "suggested_task"
+                        "needs_task", "suggested_task",
+                        "meeting_request", "meeting_topic"
                     ],
                     "properties": [
                         "slack_user_id": [
@@ -268,6 +275,14 @@ struct ClaudeClient: TeamStatusEngine {
                         "suggested_task": [
                             "type": "string",
                             "description": "Imperative task title under ten words, or an empty string."
+                        ],
+                        "meeting_request": [
+                            "type": "boolean",
+                            "description": "True only when they are asking for synchronous time with you."
+                        ],
+                        "meeting_topic": [
+                            "type": "string",
+                            "description": "Short subject line for the meeting, or an empty string."
                         ]
                     ]
                 ]

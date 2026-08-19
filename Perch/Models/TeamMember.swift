@@ -10,6 +10,8 @@ final class TeamMember {
     var displayName: String
     var realName: String
     var avatarURL: String?
+    /// From Slack, when `users:read.email` is granted. Used to invite them.
+    var email: String?
     /// Untracked members are fetched but hidden from the board.
     var isTracked: Bool
 
@@ -24,6 +26,9 @@ final class TeamMember {
     var needsTask: Bool = false
     /// Its suggested title for that work.
     var suggestedTask: String = ""
+    /// They asked for time with you rather than an answer.
+    var wantsMeeting: Bool = false
+    var meetingTopic: String = ""
 
     /// Timestamp of their most recent message inside the analyzed window.
     var lastMessageAt: Date?

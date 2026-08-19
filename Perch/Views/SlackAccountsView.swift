@@ -17,6 +17,9 @@ struct SlackAccountsView: View {
     @AppStorage(TeamAnalyzer.saveTranscriptsKey) private var saveTranscripts = false
     @AppStorage(TeamView.doneMessageKey) private var doneMessage = TeamView.defaultDoneMessage
     @AppStorage(TeamAnalyzer.autoCreateTasksKey) private var autoCreateTasks = true
+    #if os(macOS)
+    @AppStorage(MeetingBooker.autoBookKey) private var autoBookMeetings = true
+    #endif
     @ObservedObject private var analyzer = TeamAnalyzer.shared
 
     @State private var apiKeyField = ""
@@ -190,6 +193,9 @@ struct SlackAccountsView: View {
     private var quickActionsSection: some View {
         Section {
             Toggle("Create tasks from the analysis", isOn: $autoCreateTasks)
+            #if os(macOS)
+            Toggle("Book meetings automatically", isOn: $autoBookMeetings)
+            #endif
             TextField("Done message", text: $doneMessage, axis: .vertical)
                 .lineLimit(1...3)
             if doneMessage != TeamView.defaultDoneMessage {
@@ -430,7 +436,7 @@ struct SlackAccountsView: View {
         "groups:history", "groups:read",
         "im:history", "im:read",
         "mpim:history", "mpim:read",
-        "users:read",
+        "users:read", "users:read.email",
         "chat:write", "im:write"
     ]
 

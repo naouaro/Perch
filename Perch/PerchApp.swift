@@ -10,7 +10,7 @@ struct PerchApp: App {
     /// `cloudKitDatabase: .automatic` and add the iCloud + CloudKit capability
     /// in the target's Signing & Capabilities.
     let sharedModelContainer: ModelContainer = {
-        let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self])
+        let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self])
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false

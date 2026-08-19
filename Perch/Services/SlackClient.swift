@@ -21,11 +21,14 @@ struct SlackUser: Decodable {
         let displayName: String?
         let realName: String?
         let image72: String?
+        /// Requires the `users:read.email` scope; nil without it.
+        let email: String?
 
         enum CodingKeys: String, CodingKey {
             case displayName = "display_name"
             case realName = "real_name"
             case image72 = "image_72"
+            case email
         }
     }
 
@@ -56,6 +59,8 @@ struct SlackUser: Decodable {
         realName ?? profile?.realName ?? bestDisplayName
     }
 
+    var email: String? { profile?.email }
+
     /// Placeholder for a sender we couldn't look up. Showing an opaque ID is
     /// far better than dropping the person and their request entirely.
     init(unknownID: String) {
@@ -65,6 +70,16 @@ struct SlackUser: Decodable {
         self.deleted = false
         self.isBot = false
         self.profile = nil
+    }
+
+    /// Memberwise init isn't synthesised once a custom one exists.
+    init(id: String, name: String?, realName: String?, deleted: Bool?, isBot: Bool?, profile: Profile?) {
+        self.id = id
+        self.name = name
+        self.realName = realName
+        self.deleted = deleted
+        self.isBot = isBot
+        self.profile = profile
     }
 }
 

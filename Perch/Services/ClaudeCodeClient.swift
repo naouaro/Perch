@@ -99,7 +99,7 @@ struct ClaudeCodeClient: TeamStatusEngine {
 
     {"members":[{"slack_user_id":"U123","status":"waiting_on_you","headline":"…",\
     "detail":"…","waiting_on_you":true,"confidence":"high","evidence":["#chan: …"],\
-    "needs_task":true,"suggested_task":"…"}]}
+    "needs_task":true,"suggested_task":"…","meeting_request":false,"meeting_topic":""}]}
 
     `status` is one of: waiting_on_you, blocked, working, idle, unknown.
     `confidence` is one of: low, medium, high.

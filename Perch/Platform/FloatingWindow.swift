@@ -143,6 +143,8 @@ struct WindowAccessor: NSViewRepresentable {
 struct MacFloatingRoot: View {
     /// Enough room for the team table's five columns.
     private static let teamSize = NSSize(width: 860, height: 560)
+    private static let meetingsSize = NSSize(width: 620, height: 640)
+    private static let calendarSize = NSSize(width: 660, height: 720)
 
     @Environment(\.modelContext) private var context
     @StateObject private var manager = FloatingWindowManager()
@@ -175,14 +177,14 @@ struct MacFloatingRoot: View {
                         onDeleteProject: deleteProject
                     )
                     switch section {
-                    case .tasks: BoardView(project: selectedProject)
-                    case .team:  TeamView()
+                    case .tasks:    BoardView(project: selectedProject)
+                    case .team:     TeamView()
+                    case .meetings: MeetingsView()
+                    case .calendar: CalendarView()
                     }
                 }
-                .onAppear { if section == .team { manager.grow(toAtLeast: Self.teamSize) } }
-                .onChange(of: section) { _, new in
-                    if new == .team { manager.grow(toAtLeast: Self.teamSize) }
-                }
+                .onAppear { grow(for: section) }
+                .onChange(of: section) { _, new in grow(for: new) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,6 +193,17 @@ struct MacFloatingRoot: View {
         .sheet(isPresented: $showingNewProject) { ProjectEditView() }
         .sheet(item: $projectToEdit) { project in
             ProjectEditView(project: project) { deleteProject(project) }
+        }
+    }
+
+    /// Both wide tabs need more room than the task pill; meetings needs less
+    /// width than the team table but more height for the week.
+    private func grow(for section: AppSection) {
+        switch section {
+        case .tasks:    break
+        case .team:     manager.grow(toAtLeast: Self.teamSize)
+        case .meetings: manager.grow(toAtLeast: Self.meetingsSize)
+        case .calendar: manager.grow(toAtLeast: Self.calendarSize)
         }
     }
 
@@ -222,7 +235,7 @@ private struct FloatingTopBar: View {
             if section == .tasks {
                 projectMenu
             } else {
-                Text("Team")
+                Text(section.title)
                     .font(.headline)
                     .lineLimit(1)
             }
@@ -311,8 +324,13 @@ private struct MinimizedPill: View {
     @ObservedObject var manager: FloatingWindowManager
     @Query private var tasks: [TaskItem]
     @Query private var members: [TeamMember]
+    @Query private var bookings: [MeetingBooking]
 
     private var activeCount: Int { tasks.lazy.filter { !$0.isDone }.count }
+    private var unseenBookings: Int {
+        bookings.lazy.filter(\.isUnseen).count
+    }
+
     private var waitingCount: Int {
         members.lazy.filter { $0.waitingOnMe && $0.account?.isEnabled == true }.count
     }
@@ -332,6 +350,13 @@ private struct MinimizedPill: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.orange)
                     .help("\(waitingCount) teammate(s) waiting on you")
+            }
+
+            if unseenBookings > 0 {
+                Label("\(unseenBookings)", systemImage: "calendar.badge.checkmark")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+                    .help("\(unseenBookings) meeting request(s) handled for you")
             }
 
             Spacer()

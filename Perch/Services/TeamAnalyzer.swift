@@ -22,6 +22,13 @@ final class TeamAnalyzer: ObservableObject {
     @Published private(set) var lastTranscriptPath: String?
     /// Tasks the last refresh created on your behalf.
     @Published private(set) var tasksCreated = 0
+    /// Meeting requests acted on by the last refresh.
+    @Published private(set) var meetingsHandled = 0
+
+    #if os(macOS)
+    private var pendingMeetingRequests: [MeetingBooker.Request] = []
+    private var pendingMeetingAccount: SlackAccount?
+    #endif
 
     /// Whether a refresh turns "needs work" into an actual task.
     static let autoCreateTasksKey = "autoCreateTasks"
@@ -82,6 +89,7 @@ final class TeamAnalyzer: ObservableObject {
         isRunning = true
         lastError = nil
         tasksCreated = 0
+        meetingsHandled = 0
         defer { isRunning = false; progressNote = "" }
 
         let since = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: .now) ?? .now
@@ -107,6 +115,36 @@ final class TeamAnalyzer: ObservableObject {
             }
 
             #if os(macOS)
+            if !pendingMeetingRequests.isEmpty, let meetingAccount = pendingMeetingAccount {
+                progressNote = "Handling \(pendingMeetingRequests.count) meeting request(s)…"
+                let requests = pendingMeetingRequests
+                pendingMeetingRequests = []
+                pendingMeetingAccount = nil
+
+                let googleAccounts = (try? context.fetch(FetchDescriptor<GoogleAccount>())) ?? []
+                let rules = (try? context.fetch(FetchDescriptor<AvailabilityRule>())) ?? []
+                let defaults = UserDefaults.standard
+                let slot = defaults.object(forKey: MeetingsView.slotMinutesKey) as? Int ?? 30
+                let buffer = defaults.object(forKey: MeetingsView.bufferMinutesKey) as? Int ?? 0
+
+                // Free-slot maths needs this week's real events loaded first.
+                if let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now) {
+                    await CalendarStore.shared.reload(
+                        accounts: googleAccounts, from: .now, to: week.end
+                    )
+                }
+
+                meetingsHandled += await MeetingBooker.handle(
+                    requests: requests,
+                    account: meetingAccount,
+                    googleAccounts: googleAccounts,
+                    rules: rules,
+                    slotMinutes: slot,
+                    bufferMinutes: buffer,
+                    context: context
+                )
+            }
+
             // Mirror to SQL Server. A database problem must not lose a refresh
             // that already succeeded, so it degrades to a warning.
             if SQLServerStore.isConfigured {
@@ -121,6 +159,9 @@ final class TeamAnalyzer: ObservableObject {
 
         if tasksCreated > 0 {
             summaries.append("\(tasksCreated) task(s) created")
+        }
+        if meetingsHandled > 0 {
+            summaries.append("\(meetingsHandled) meeting request(s) handled")
         }
         scanSummary = summaries.isEmpty ? nil : summaries.joined(separator: " · ")
         lastError = failures.isEmpty ? nil : failures.joined(separator: "\n")
@@ -556,6 +597,7 @@ final class TeamAnalyzer: ObservableObject {
             member.displayName = user.bestDisplayName
             member.realName = user.bestRealName
             member.avatarURL = user.profile?.image72
+            member.email = user.email ?? member.email
             member.lastMessageAt = lastSpoke[user.id]
             member.lastReplyFromMeAt = myLastReply[user.id] ?? member.lastReplyFromMeAt
             member.statusUpdatedAt = .now
@@ -571,6 +613,8 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = false
                 member.needsTask = false
                 member.suggestedTask = ""
+                member.wantsMeeting = false
+                member.meetingTopic = ""
             } else if let verdict = verdictsByID[user.id] {
                 member.status = MemberStatus.from(wire: verdict.status)
                 member.headline = verdict.headline
@@ -580,6 +624,8 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = verdict.waitingOnYou
                 member.needsTask = verdict.needsTask
                 member.suggestedTask = verdict.suggestedTask
+                member.wantsMeeting = verdict.meetingRequest
+                member.meetingTopic = verdict.meetingTopic
             } else {
                 member.status = .unknown
                 member.headline = "Not covered in this run"
@@ -589,12 +635,25 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = false
                 member.needsTask = false
                 member.suggestedTask = ""
+                member.wantsMeeting = false
+                member.meetingTopic = ""
             }
         }
 
         if Self.autoCreatesTasks {
             autoCreateTasks(for: account, context: context)
         }
+
+        #if os(macOS)
+        // Meeting requests are handled after the verdicts land, so the booker
+        // sees the same state the board shows.
+        if MeetingBooker.autoBooks {
+            pendingMeetingRequests.append(contentsOf: account.members
+                .filter { $0.wantsMeeting && $0.waitingOnMe }
+                .map { MeetingBooker.Request(member: $0, topic: $0.meetingTopic) })
+            pendingMeetingAccount = account
+        }
+        #endif
 
         // Anyone previously tracked who said nothing this window: report that
         // plainly rather than leaving a stale status on screen.
@@ -715,6 +774,14 @@ final class TeamAnalyzer: ObservableObject {
     - suggested_task: when needs_task is true, an imperative title under ten \
     words, written from the user's side: "Send Sara the Q3 cost centre", \
     "Review Tarek's contract draft". Empty string when needs_task is false.
+    - meeting_request: true only when they are asking for synchronous time with \
+    you — a call, a chat, a sync, "do you have 15 minutes", "can we jump on a \
+    quick call", "when are you free". A question they want answered in writing \
+    is not a meeting request, however involved. If they already proposed a \
+    specific time, still set this true.
+    - meeting_topic: a short subject line for that meeting, taken from what they \
+    said — "Q3 invoice process", "contract review". Empty when meeting_request \
+    is false.
 
     Judge only from the transcript. If someone's messages are social or off-topic, \
     that is idle, not working. Return one entry per roster member and no others.
