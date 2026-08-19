@@ -1,0 +1,38 @@
+## macOS
+.DS_Store
+._*
+
+## Xcode — user-specific state, never shared
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+DerivedData/
+build/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+## Signing — your Apple Team ID is yours, not the repo's.
+## Set it in Xcode ▸ Signing & Capabilities and leave it out of commits.
+Signing.xcconfig
+*.mobileprovision
+*.provisionprofile
+
+## Swift Package Manager
+.swiftpm/
+.build/
+Packages/
+
+## Tooling / assistant config with machine-specific paths
+.claude/
+
+## Runtime output that can contain REAL Slack messages and teammate names.
+## Never commit these.
+*-Transcripts/
+MyTaskBoard-Transcripts/
+Transcripts/
+screenshots-private/
