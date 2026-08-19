@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 @main
-struct MyTaskBoardApp: App {
+struct PerchApp: App {
     /// Shared SwiftData store.
     ///
     /// Right now this is **local, on-device** storage. To turn on iCloud sync

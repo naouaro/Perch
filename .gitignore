@@ -33,6 +33,6 @@ Packages/
 ## Runtime output that can contain REAL Slack messages and teammate names.
 ## Never commit these.
 *-Transcripts/
-MyTaskBoard-Transcripts/
+Perch-Transcripts/
 Transcripts/
 screenshots-private/

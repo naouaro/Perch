@@ -224,7 +224,7 @@ struct SlackAccountsView: View {
         } header: {
             Text("Diagnostics")
         } footer: {
-            Text("Writes the exact system prompt and transcript sent to Claude, plus a per-conversation summary of what was read and kept. Use it to tell a bad judgement apart from a message that never reached the model. Files land in Documents/MyTaskBoard-Transcripts and contain real Slack text — delete them when you're done.")
+            Text("Writes the exact system prompt and transcript sent to Claude, plus a per-conversation summary of what was read and kept. Use it to tell a bad judgement apart from a message that never reached the model. Files land in Documents/Perch-Transcripts and contain real Slack text — delete them when you're done.")
         }
     }
 
@@ -238,7 +238,7 @@ struct SlackAccountsView: View {
             if sql.isEnabled {
                 TextField("Host", text: $sql.host, prompt: Text("db.example.com"))
                 TextField("Port", value: $sql.port, format: .number.grouping(.never))
-                TextField("Database", text: $sql.database, prompt: Text("MyTaskBoard"))
+                TextField("Database", text: $sql.database, prompt: Text("Perch"))
                 TextField("User", text: $sql.username, prompt: Text("sa"))
 
                 if sqlPasswordSaved {

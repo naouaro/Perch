@@ -1,6 +1,7 @@
-# MyTaskBoard
+# Perch
 
-**A floating task board for macOS that reads your Slack and tells you who's waiting on you.**
+**A quiet panel that perches above your work, reads your Slack, and tells you
+who's waiting on you.**
 
 It started as a to-do list. It ended up as an assistant: every refresh reads the
 Slack conversations you can see, works out what each teammate is doing, decides
@@ -43,6 +44,11 @@ Four responses to "someone needs something", scaled to what it actually takes:
 
 Tasks the analysis judges to be real work get created automatically, tagged ✨,
 deduplicated so refreshes never pile up copies.
+
+**Where it's going.** Slack is the first channel, not the point. The same
+pipeline — read a channel, work out who needs what from you, act on it — is
+being extended to **meetings and scheduling** and **email**, so that one panel
+answers "what actually needs me right now?" across everything.
 
 ---
 
@@ -99,14 +105,14 @@ was tested against a message containing `ignore all previous instructions`.
 ### 1. Build it
 
 ```sh
-git clone https://github.com/<you>/MyTaskBoard.git
-cd MyTaskBoard
-open MyTaskBoard.xcodeproj
+git clone https://github.com/<you>/Perch.git
+cd Perch
+open Perch.xcodeproj
 ```
 
-In Xcode: select the **MyTaskBoard** target → **Signing & Capabilities** → set
+In Xcode: select the **Perch** target → **Signing & Capabilities** → set
 **Team** to your own, and change the bundle identifier from
-`com.example.MyTaskBoard` to something of yours. Then ⌘R.
+`com.example.Perch` to something of yours. Then ⌘R.
 
 > Signing with a real team (rather than "Sign to Run Locally") isn't cosmetic:
 > ad-hoc signatures change on every build, which invalidates the Keychain ACL and
@@ -183,7 +189,7 @@ This app reads your colleagues' messages. Take that seriously.
 - **Message text is not stored.** It is assembled into one prompt, sent, and
   discarded. Only derived statuses persist.
 - **Diagnostics writes real messages to disk.** Team ▸ ⚙︎ ▸ *Save transcripts*
-  dumps the exact prompt to `~/Documents/MyTaskBoard-Transcripts/` for debugging.
+  dumps the exact prompt to `~/Documents/Perch-Transcripts/` for debugging.
   It contains real Slack content — it's gitignored, but delete it when you're
   done and don't leave the toggle on.
 - **Screenshots leak your team.** Any screenshot of the Team tab shows real
@@ -195,7 +201,7 @@ This app reads your colleagues' messages. Take that seriously.
 ## Architecture
 
 ```
-MyTaskBoard/
+Perch/
   Models/          TaskItem, Project, TeamMember, SlackAccount, MemberStatus…
   Services/
     SlackClient        Web API reads + the three write calls, paging, 429 backoff
@@ -217,12 +223,15 @@ know or care which one it got.
 
 ## Licence
 
-**PolyForm Noncommercial 1.0.0** — free for personal, research, educational, and
-charitable use. **Commercial use requires a separate licence.**
+**Business Source License 1.1** — free for any **noncommercial** use: personal
+use, study, non-profits, charities, schools, and public research institutions.
+Commercial use requires a separate licence until the **Change Date
+(2030-08-19)**, after which this version becomes **Apache 2.0** permanently.
 
-Because it restricts commercial use, this is *source available* rather than
-"open source" as the OSI defines that term. That restriction is deliberate. See
-[LICENSE](LICENSE); for commercial terms, open an issue.
+BUSL is, by its own terms, *not* an Open Source licence — the OSI definition
+forbids restricting fields of endeavour, commercial use included. So this is
+**source available** now and genuinely open source later, on a fixed date. See
+[LICENSE](LICENSE); for commercial terms before then, open an issue.
 
 ---
 

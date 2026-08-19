@@ -41,7 +41,7 @@ final class TeamAnalyzer: ObservableObject {
 
     static var transcriptDirectory: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("MyTaskBoard-Transcripts", isDirectory: true)
+            .appendingPathComponent("Perch-Transcripts", isDirectory: true)
     }
 
     /// Ceilings that keep a refresh bounded on a busy workspace.

@@ -9,7 +9,7 @@ enum KeychainStore {
     static let anthropicKeyAccount = "anthropic.api-key"
 
     private static var service: String {
-        (Bundle.main.bundleIdentifier ?? "MyTaskBoard") + ".secrets"
+        (Bundle.main.bundleIdentifier ?? "Perch") + ".secrets"
     }
 
     /// Secrets already fetched this launch.
