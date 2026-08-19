@@ -291,8 +291,10 @@ Commercial use requires a separate licence until the **Change Date
 
 BUSL is, by its own terms, *not* an Open Source licence — the OSI definition
 forbids restricting fields of endeavour, commercial use included. So this is
-**source available** now and genuinely open source later, on a fixed date. See
-[LICENSE](LICENSE); for commercial terms before then, open an issue.
+**source available** now and genuinely open source later, on a fixed date.
+
+Copyright © 2026 Nurettin Yasin. See [LICENSE](LICENSE); for commercial terms
+before the Change Date, open an issue.
 
 ---
 
