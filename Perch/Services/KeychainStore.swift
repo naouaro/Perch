@@ -18,6 +18,8 @@ enum KeychainStore {
     /// Keychain ACL no longer matches and macOS re-prompts on *each* read.
     /// Caching turns "a prompt per secret per refresh" into "a prompt per
     /// secret per launch". Signing with a stable identity removes it entirely.
+    /// Tradeoff, considered: cached secrets live in process memory until quit —
+    /// accepted, since any code in-process could read the Keychain anyway.
     private static var cache: [String: String] = [:]
     private static let cacheLock = NSLock()
 
@@ -65,7 +67,9 @@ enum KeychainStore {
 
         var insert = query
         insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Nothing here is needed before the user unlocks, and nothing should
+        // migrate to another device via backup.
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let addStatus = SecItemAdd(insert as CFDictionary, nil)
         guard addStatus == errSecSuccess else {
             throw KeychainError.unexpectedStatus(addStatus)

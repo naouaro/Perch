@@ -56,8 +56,11 @@ enum GoogleAuth {
 
         let verifier = randomURLSafeString(64)
         let challenge = codeChallenge(for: verifier)
+        // CSRF guard: the callback must echo this exact value or it is
+        // rejected — anyone can poke a localhost port while the flow is open.
+        let state = randomURLSafeString(32)
 
-        let listener = try LoopbackListener()
+        let listener = try LoopbackListener(expectedState: state)
         let port = try listener.start()
         let redirect = "http://127.0.0.1:\(port)"
 
@@ -71,7 +74,8 @@ enum GoogleAuth {
             .init(name: "code_challenge_method", value: "S256"),
             // Google only returns a refresh token when it is forced to.
             .init(name: "access_type", value: "offline"),
-            .init(name: "prompt", value: "consent select_account")
+            .init(name: "prompt", value: "consent select_account"),
+            .init(name: "state", value: state)
         ]
         guard let url = components.url else { throw GoogleError.notConfigured }
 
@@ -229,13 +233,22 @@ private final class LoopbackListener {
     private var listener: NWListener?
     private var continuation: CheckedContinuation<String, Error>?
     private let lock = NSLock()
+    private let expectedState: String
 
-    init() throws {}
+    init(expectedState: String) throws {
+        self.expectedState = expectedState
+    }
 
     func start() throws -> UInt16 {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: parameters, on: .any)
+        // Loopback only: without this the listener binds every interface and
+        // is briefly reachable from the LAN (and trips the macOS firewall
+        // prompt for an app that claims to listen locally).
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
+            host: .ipv4(.loopback), port: .any
+        )
+        let listener = try NWListener(using: parameters)
         self.listener = listener
 
         listener.newConnectionHandler = { [weak self] connection in
@@ -264,8 +277,15 @@ private final class LoopbackListener {
         let path = line.split(separator: " ").dropFirst().first.map(String.init) ?? ""
         let components = URLComponents(string: "http://127.0.0.1\(path)")
         let items = components?.queryItems ?? []
-        let code = items.first { $0.name == "code" }?.value
-        let error = items.first { $0.name == "error" }?.value
+        var code = items.first { $0.name == "code" }?.value
+        var error = items.first { $0.name == "error" }?.value
+        let returnedState = items.first { $0.name == "state" }?.value
+
+        // A callback that can't echo our state is not our callback.
+        if code != nil, returnedState != expectedState {
+            code = nil
+            error = error ?? "state_mismatch"
+        }
 
         let message = code != nil
             ? "Perch is connected. You can close this tab."

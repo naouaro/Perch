@@ -211,7 +211,7 @@ struct WelcomeView: View {
             InfoBox(icon: "clock.arrow.circlepath", tint: .secondary,
                     text: "Perch checks Slack in the background every few minutes and notifies you. You never have to press Refresh unless you want to.")
             InfoBox(icon: "calendar", tint: .secondary,
-                    text: "Optional: connect Google Calendar in the Calendar tab to book meetings, and set your available hours in Meetings.")
+                    text: "Optional: connect Google Calendar in the Calendar tab to book meetings, set your hours in Meetings — and if you want Perch to answer meeting requests by itself, switch that on in settings; it's off until you do.")
             InfoBox(icon: "lock.shield", tint: .secondary,
                     text: "Your tokens stay in the macOS Keychain. Message text is used to build one request and then discarded — it's never saved.")
         }
@@ -251,8 +251,13 @@ struct WelcomeView: View {
         if step == 1 {
             let token = tokenField.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !token.isEmpty else {
-                // Already connected, or they'd rather do it later.
-                step = accounts.isEmpty && !tokenField.isEmpty ? 1 : 2
+                if !tokenField.isEmpty {
+                    // Whitespace-only paste: say so instead of silently staying.
+                    error = "That token looks empty — paste the xoxp- token from the install page."
+                    return
+                }
+                // Field untouched: already connected, or they'd rather do it later.
+                step = 2
                 return
             }
             connect(token: token)
@@ -326,6 +331,9 @@ private struct StepTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text("Step \(number)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
             Text(title).font(.title3.weight(.semibold))
             Text(blurb).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

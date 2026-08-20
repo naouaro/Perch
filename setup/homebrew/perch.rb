@@ -38,7 +38,8 @@ cask "perch" do
       brew install unixodbc microsoft/mssql-release/msodbcsql18   # SQL mirror
 
     Perch reads Slack with your own token — the wizard creates the Slack app
-    for you. Nothing is sent anywhere except Slack, Google, and Claude.
+    for you. Nothing is sent anywhere except Slack, Google, and Claude — plus
+    your own SQL Server if you enable the optional mirror.
   EOS
 
   zap trash: [

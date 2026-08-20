@@ -280,7 +280,7 @@ struct ClaudeClient: TeamStatusEngine {
                         ],
                         "evidence": [
                             "type": "array",
-                            "description": "Up to three short quotes or paraphrases, each prefixed with the channel.",
+                            "description": "Up to three short verbatim quotes, each prefixed with the channel.",
                             "items": ["type": "string"]
                         ],
                         "needs_task": [

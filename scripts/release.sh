@@ -70,20 +70,20 @@ xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
 APP_PATH="$BUILD_DIR/Perch.xcarchive/Products/Applications/$APP_NAME"
 [ -d "$APP_PATH" ] || { echo "✗ Archive produced no app at $APP_PATH"; exit 1; }
 
-# Hardened runtime is required for notarization. The app spawns `claude`/`ant`
-# and dlopens the ODBC driver, so it needs the matching exemptions.
+# Hardened runtime is required for notarization. Exactly one exemption is
+# needed: dlopening Homebrew's libodbc.dylib (Perch/Services/ODBC.swift),
+# which isn't signed by our team — used only by the optional SQL mirror.
+# Spawning the claude/ant CLIs needs nothing (subprocesses run under their
+# own code identity), and the network entitlements only apply under App
+# Sandbox, which this build doesn't use.
 echo "▸ Re-signing with hardened runtime…"
 cat > "$BUILD_DIR/entitlements.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Runs the claude / ant CLIs, which are separately signed. -->
-    <key>com.apple.security.cs.allow-jit</key><true/>
+    <!-- dlopen of Homebrew's unsigned-by-us libodbc.dylib (SQL mirror). -->
     <key>com.apple.security.cs.disable-library-validation</key><true/>
-    <!-- Receives the Google OAuth redirect on a loopback port. -->
-    <key>com.apple.security.network.server</key><true/>
-    <key>com.apple.security.network.client</key><true/>
 </dict>
 </plist>
 PLIST

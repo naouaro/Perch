@@ -35,7 +35,8 @@
     <p id="detail" class="muted">Handing the sign-in back to the app on your Mac.</p>
   </div>
   <script>
-    // Keep in sync with SlackAppCreator's loopback listener port.
+    // Port reserved for the future in-app listener — not wired into the
+    // wizard yet (see Contributing in the README).
     var PORT = 48620;
     var params = new URLSearchParams(location.search);
     var code = params.get("code");

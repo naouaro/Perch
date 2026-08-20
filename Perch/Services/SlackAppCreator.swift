@@ -28,6 +28,9 @@ enum SlackAppCreator {
         let appID: String
         let clientID: String?
         let clientSecret: String?
+        /// False when the Keychain refused the credential save — they cannot
+        /// be re-fetched, so the UI should say so rather than stay silent.
+        var credentialsBanked = true
 
         /// The page with both the "Install to Workspace" button and, after
         /// installing, the "User OAuth Token" — one page for the whole rest
@@ -101,19 +104,25 @@ enum SlackAppCreator {
         }
 
         // The credentials can never be re-fetched via the API. A future hosted
-        // OAuth flow needs them, so bank them now.
+        // OAuth flow needs them, so bank them now — and say so if that fails.
+        var banked = true
         if let clientID = payload.credentials?.clientID,
            let secret = payload.credentials?.clientSecret {
-            try? KeychainStore.save(
-                "\(clientID)\n\(secret)",
-                account: "slack.appcreds.\(appID)"
-            )
+            do {
+                try KeychainStore.save(
+                    "\(clientID)\n\(secret)",
+                    account: "slack.appcreds.\(appID)"
+                )
+            } catch {
+                banked = false
+            }
         }
 
         return CreatedApp(
             appID: appID,
             clientID: payload.credentials?.clientID,
-            clientSecret: payload.credentials?.clientSecret
+            clientSecret: payload.credentials?.clientSecret,
+            credentialsBanked: banked
         )
     }
 
@@ -295,6 +304,9 @@ struct SlackAppCreatorSection: View {
                 let app = try await SlackAppCreator.create(configToken: token)
                 configToken = ""
                 phase = .created(appID: app.appID)
+                if !app.credentialsBanked {
+                    error = "The app was created, but its credentials couldn't be saved to the Keychain — future automatic sign-in upgrades won't cover this app."
+                }
                 openURL(app.oauthPageURL)
             } catch {
                 phase = .idle

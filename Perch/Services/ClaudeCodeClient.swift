@@ -75,7 +75,11 @@ struct ClaudeCodeClient: TeamStatusEngine {
                 "-p",
                 "--system-prompt-file", promptFile.path,
                 // No tools: this is a single classification, not an agent run.
+                // The denylist covers the built-ins; the empty strict MCP
+                // config keeps the USER'S own MCP servers (mail senders, DB
+                // bridges…) from ever loading into this context.
                 "--disallowed-tools", "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Task",
+                "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}",
                 "--max-turns", "1",
                 "--output-format", "json"
             ]

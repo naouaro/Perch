@@ -661,6 +661,13 @@ final class TeamAnalyzer: ObservableObject {
 
     /// Meeting requests whose quoted words are genuinely in the transcript.
     ///
+    /// Threat model: this defends against the MODEL fabricating or
+    /// misattributing a request — it cannot invent words that aren't in the
+    /// source. It deliberately does not defend against a requester genuinely
+    /// asking for a meeting; that path is bounded elsewhere (high-confidence
+    /// gate, one action per person per day, DMs go only back to the requester,
+    /// and autonomous handling is off by default).
+    ///
     /// Normalised loosely — case, whitespace and common punctuation — so a
     /// faithful quote survives, while an invented or paraphrased one does not.
     static func verifiedMeetingRequests(

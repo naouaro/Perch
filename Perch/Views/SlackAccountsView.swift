@@ -21,7 +21,7 @@ struct SlackAccountsView: View {
     @AppStorage(TeamAnalyzer.autoCreateTasksKey) private var autoCreateTasks = true
     @AppStorage(TeamAnalyzer.incrementalKey) private var incrementalSync = true
     #if os(macOS)
-    @AppStorage(MeetingBooker.autoBookKey) private var autoBookMeetings = true
+    @AppStorage(MeetingBooker.autoBookKey) private var autoBookMeetings = false
     #endif
     @ObservedObject private var analyzer = TeamAnalyzer.shared
     @ObservedObject private var watcher = SlackWatcher.shared
@@ -109,7 +109,7 @@ struct SlackAccountsView: View {
         case .claudeSubscription:
             return "Runs each read through the Claude Code CLI in headless mode, so it draws on your Claude plan and spends no API credits. Needs Claude Code installed and signed in; macOS only, so iPhone and iPad still need an API key."
         case .account:
-            return "Uses the account you signed into with `ant auth login`, so no key is stored here. This authenticates your Anthropic API organization and spends API credits — it is not your Claude subscription. macOS only."
+            return "Uses the account you signed into with `ant auth login`, so no key is stored here. This authenticates your Anthropic API organisation and spends API credits — it is not your Claude subscription. macOS only."
         case .apiKey:
             return "Stored in your Keychain and used to call \(ClaudeClient.model) directly. Spends API credits. Get a key at console.anthropic.com."
         }
@@ -253,10 +253,12 @@ struct SlackAccountsView: View {
             TextField("ETA message", text: $etaMessage, axis: .vertical)
                 .lineLimit(2...4)
             if doneMessage != TeamView.defaultDoneMessage
-                || checkInMessage != TeamView.defaultCheckInMessage {
+                || checkInMessage != TeamView.defaultCheckInMessage
+                || etaMessage != TeamView.defaultEtaMessage {
                 Button("Reset messages to default") {
                     doneMessage = TeamView.defaultDoneMessage
                     checkInMessage = TeamView.defaultCheckInMessage
+                    etaMessage = TeamView.defaultEtaMessage
                 }
                 .buttonStyle(.borderless)
             }
@@ -318,6 +320,11 @@ struct SlackAccountsView: View {
                 }
 
                 Toggle("Trust server certificate", isOn: $sql.trustServerCertificate)
+                if sql.trustServerCertificate {
+                    Text("Accepts self-signed certificates: traffic is encrypted but the server isn't verified. Turn this off if your host has a CA-issued certificate.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
 
                 HStack(spacing: 10) {
                     Button(action: saveSQL) { Text("Save") }
@@ -476,7 +483,7 @@ struct SlackAccountsView: View {
                     .foregroundStyle(.secondary)
                     .padding(.leading, 18)
                 stepText(3, "Install to Workspace, then copy the User OAuth Token (starts with xoxp-).")
-                stepText(4, "Paste it above. chat:write and im:write are only used when you press Assign & notify — nothing is ever posted automatically.")
+                stepText(4, "Paste it above. chat:write and im:write are used for the send actions you press — and for automatic meeting replies only if you switch that on in Quick actions.")
             }
             .padding(.vertical, 2)
         }

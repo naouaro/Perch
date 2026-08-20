@@ -22,8 +22,11 @@ enum MeetingBooker {
 
     static let autoBookKey = "autoBookMeetings"
 
+    /// Off by default: autonomous DMs and calendar invites are something a
+    /// user should knowingly enable, and the Slack app description promises
+    /// nothing is sent automatically unless they do.
     static var autoBooks: Bool {
-        UserDefaults.standard.object(forKey: autoBookKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: autoBookKey) as? Bool ?? false
     }
 
     struct Request {

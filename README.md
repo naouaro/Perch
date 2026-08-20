@@ -101,11 +101,12 @@ When the analysis spots someone asking for time rather than an answer:
 - **Nothing is free** → it tells them so and asks what the meeting is actually
   for, pushing toward a question or a task instead of a held half-hour.
 
-Because that acts in your name while you aren't looking, it is bounded: one
-action per person per 24h, a 60-minute minimum notice, never double-booking
-against a real event, and silence rather than apology if no calendar is
-connected. Every action is recorded with the exact message sent, raises a local
-notification, and badges the floating pill. There's a kill switch in settings.
+Because that acts in your name while you aren't looking, it ships **off by
+default** — one switch in settings turns it on — and it is bounded: one action
+per person per 24h, a 60-minute minimum notice, never double-booking against a
+real event, and silence rather than apology if no calendar is connected. Every
+action is recorded with the exact message sent, raises a local notification,
+and badges the floating pill.
 
 **Where it's going.** Slack is the first channel, not the point — **email** is
 next on the same pipeline.
@@ -119,7 +120,8 @@ intelligence is in what gets *fed* to the model, not in letting it roam.
 
 1. **Select conversations** — `users.conversations`, budgeted separately for DMs
    (120) and channels (30) so a chatty DM list can't starve your channels.
-2. **Read** — `conversations.history` reaching back **30 days**, though only
+2. **Read** — `conversations.history` reaching back **30 days beyond your
+   window**, though only
    messages inside your window (1/3/7 days) reach the transcript. The wider read
    exists to catch *thread parents*: a question asked last week that got a reply
    yesterday is still live, and its opener is carried in for context.
@@ -131,7 +133,9 @@ intelligence is in what gets *fed* to the model, not in letting it roam.
 5. **Build one transcript** — chronological, `<@U123>` resolved to names, **your
    own messages tagged `(you)`**, and each roster line stamped with when you last
    DM'd that person.
-6. **One call**, returning schema-constrained JSON. Each teammate comes back
+6. **One call**, returning schema-constrained JSON (API-enforced on the
+   key/account paths; the Claude Code path requests the same shape in the
+   prompt and validates it on parse). Each teammate comes back
    with a status, whether they're blocked on you, whether clearing it needs
    scheduled work (`needs_task`) or synchronous time (`meeting_request`), and a
    suggested title for whichever it is.
@@ -148,14 +152,17 @@ after and engaged with it, it's answered. *Silence after your answer is not them
 waiting on you.* Vague instructions like "err toward surfacing asks" swing
 wildly between missing real requests and flagging answered ones.
 
-Slack text is untrusted input: the system prompt says so explicitly, and the app
-was tested against a message containing `ignore all previous instructions`.
+Slack text is untrusted input: the system prompt declares it so explicitly, and
+the two highest-consequence outputs — meeting requests and captured commitments
+— must quote the transcript verbatim, with the quote verified in code before
+anything acts on it.
 
 ---
 
 ## Requirements
 
-- macOS 14+ (the Team tab is macOS-only), iOS 17+ for the mobile build
+- macOS 14+ (the floating panel, background watching, Google Calendar, and
+  automatic meeting handling are macOS-only), iOS 17+ for the mobile build
 - Xcode 16+
 - A Slack workspace where you can create an app
 - A Google Cloud project, if you want Meetings and Calendar
@@ -280,19 +287,23 @@ This app reads your colleagues' messages. Take that seriously.
 
 - **Credentials** — Slack tokens, API keys, and the SQL password live in the
   **Keychain**, never in the database or `UserDefaults`.
-- **Message text is not stored.** It is assembled into one prompt, sent, and
-  discarded. Only derived statuses persist.
+- **Full transcripts are never stored.** Messages are assembled into one
+  prompt, sent, and discarded. What persists is each person's derived status
+  plus up to three short verbatim evidence quotes (and the exact quoted words
+  behind any captured commitment or booking — that quote is the audit trail
+  for anything Perch did in your name). If you enable the optional SQL mirror,
+  those statuses and quotes go to your own server too.
 - **Diagnostics writes real messages to disk.** Team ▸ ⚙︎ ▸ *Save transcripts*
   dumps the exact prompt to `~/Documents/Perch-Transcripts/` for debugging.
   It contains real Slack content — it's gitignored, but delete it when you're
   done and don't leave the toggle on.
 - **Screenshots leak your team.** Any screenshot of the Team tab shows real
   colleagues' names and what they're working on. Redact before publishing.
-- **Automatic meeting handling writes to other people.** With it on, a refresh
-  can create a calendar event, invite a colleague, and DM them without asking
-  first. It's bounded (once per person per day, 60-minute notice, never
-  double-booked) and every action is logged with the message sent — but if you'd
-  rather approve each one, turn it off in settings.
+- **Automatic meeting handling writes to other people**, so it is off by
+  default. If you turn it on, a refresh can create a calendar event, invite a
+  colleague, and DM them without asking first — bounded (once per person per
+  day, 60-minute notice, never double-booked) and logged with the exact
+  message sent.
 - Slack access is read-only except the explicit send actions above.
 
 ---

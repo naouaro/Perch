@@ -32,21 +32,24 @@ fi
 BUILD_DIR="${PERCH_BUILD_DIR:-$HOME/Library/Caches/perch-dev-build}"
 APP="$BUILD_DIR/Build/Products/Debug/Perch.app"
 
-echo "▸ Building Perch (first build takes a few minutes)…"
-if ! xcodebuild -project Perch.xcodeproj -scheme Perch -configuration Debug \
+echo "▸ Building Perch (first build takes a few minutes; warnings and errors will show)…"
+LOG="$BUILD_DIR/build.log"
+mkdir -p "$BUILD_DIR"
+xcodebuild -quiet -project Perch.xcodeproj -scheme Perch -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "$BUILD_DIR" \
-    build 2>&1 | grep -E "error:" ; then
-  : # no errors surfaced by grep — fall through
-fi
+    build 2>&1 | tee "$LOG" || true
 
 if [ ! -d "$APP" ]; then
-  echo "✗ Build failed — scroll up for the first 'error:' line."
+  echo "✗ Build failed. Last lines of the log ($LOG):"
+  tail -20 "$LOG"
   exit 1
 fi
 
 echo "▸ Launching…"
-# Replace a previous dev instance rather than piling up copies.
-pkill -f "$APP" 2>/dev/null || true
+# Replace a previous dev instance rather than piling up copies. Escape the
+# path so pkill's regex matching can't be confused by special characters.
+APP_RE=$(printf '%s' "$APP" | sed 's/[.[\*^$+?{}()|]/\\&/g')
+pkill -f "$APP_RE" 2>/dev/null || true
 open "$APP"
 
 cat <<'MSG'
