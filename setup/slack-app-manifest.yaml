@@ -1,0 +1,56 @@
+# Perch — Slack app manifest (MANUAL path)
+#
+# You usually don't need this file: Perch's setup wizard can create the app
+# for you from an app configuration token (Automatic setup). This manifest is
+# the manual fallback — paste it at:
+#   https://api.slack.com/apps → Create New App → From a manifest.
+# It creates the app with every scope Perch needs already selected, so nobody
+# has to tick eleven checkboxes and hope they got them right.
+#
+# After creating it:
+#   1. Install to Workspace
+#   2. OAuth & Permissions → copy the "User OAuth Token" (starts with xoxp-)
+#   3. Paste it into Perch → Team → ⚙︎ → Add a workspace
+#
+# Perch reads with these; it only writes when you press a button.
+
+display_information:
+  name: Perch
+  description: Tells you who on your team is waiting on you.
+  background_color: "#2b2d42"
+  long_description: >-
+    Perch reads the Slack conversations you can already see and works out what
+    each teammate is doing — who is blocked on you, who is free, and what needs
+    a reply rather than a meeting. It never posts on its own: messages are sent
+    only when you press Done, Assign, Follow up, or Schedule.
+
+# No bot_user on purpose: Perch uses only user scopes, and a bot entry would
+# plant an unused bot presence in the workspace.
+
+oauth_config:
+  scopes:
+    # Everything Perch needs is a USER scope: it reads as you, so it can see
+    # your DMs. A bot token cannot, which is why there are no bot scopes here.
+    user:
+      # Read conversations you're a member of
+      - channels:history
+      - channels:read
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - mpim:history
+      - mpim:read
+      # Resolve @mentions to names, and address calendar invites
+      - users:read
+      - users:read.email
+      # Only used by the explicit send actions and meeting booking
+      - chat:write
+      - im:write
+
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+  interactivity:
+    is_enabled: false

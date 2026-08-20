@@ -11,6 +11,7 @@ xcuserdata/
 *.moved-aside
 DerivedData/
 build/
+.release/
 *.hmap
 *.ipa
 *.dSYM.zip

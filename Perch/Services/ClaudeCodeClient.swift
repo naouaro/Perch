@@ -67,7 +67,7 @@ struct ClaudeCodeClient: TeamStatusEngine {
             // The system prompt goes through a file: it is far too long for a
             // comfortable argv, and this keeps it out of the process list.
             let promptFile = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("mytaskboard-team-\(UUID().uuidString).txt")
+                .appendingPathComponent("perch-team-\(UUID().uuidString).txt")
             try (system + Self.jsonContract).write(to: promptFile, atomically: true, encoding: .utf8)
             defer { try? FileManager.default.removeItem(at: promptFile) }
 
@@ -99,7 +99,7 @@ struct ClaudeCodeClient: TeamStatusEngine {
 
     {"members":[{"slack_user_id":"U123","status":"waiting_on_you","headline":"…",\
     "detail":"…","waiting_on_you":true,"confidence":"high","evidence":["#chan: …"],\
-    "needs_task":true,"suggested_task":"…","meeting_request":false,"meeting_topic":""}]}
+    "needs_task":true,"suggested_task":"…","meeting_request":false,"meeting_topic":"","meeting_request_quote":"","promised_deadline":"","promised_quote":"","promised_kind":""}]}
 
     `status` is one of: waiting_on_you, blocked, working, idle, unknown.
     `confidence` is one of: low, medium, high.

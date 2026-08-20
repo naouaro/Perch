@@ -16,11 +16,19 @@ struct SlackAccountsView: View {
     @AppStorage(AnthropicAuthMode.defaultsKey) private var authMode = AnthropicAuthMode.apiKey
     @AppStorage(TeamAnalyzer.saveTranscriptsKey) private var saveTranscripts = false
     @AppStorage(TeamView.doneMessageKey) private var doneMessage = TeamView.defaultDoneMessage
+    @AppStorage(TeamView.checkInMessageKey) private var checkInMessage = TeamView.defaultCheckInMessage
+    @AppStorage(TeamView.etaMessageKey) private var etaMessage = TeamView.defaultEtaMessage
     @AppStorage(TeamAnalyzer.autoCreateTasksKey) private var autoCreateTasks = true
+    @AppStorage(TeamAnalyzer.incrementalKey) private var incrementalSync = true
     #if os(macOS)
     @AppStorage(MeetingBooker.autoBookKey) private var autoBookMeetings = true
     #endif
     @ObservedObject private var analyzer = TeamAnalyzer.shared
+    @ObservedObject private var watcher = SlackWatcher.shared
+    @AppStorage(SlackWatcher.enabledKey) private var watchEnabled = true
+    @AppStorage(SlackWatcher.intervalKey) private var watchInterval = 5
+    @AppStorage(SlackWatcher.autoAnalyzeKey) private var watchAutoAnalyze = true
+    @AppStorage(SlackWatcher.cooldownKey) private var watchCooldown = 15
 
     @State private var apiKeyField = ""
     @State private var apiKeySaved = KeychainStore.has(account: KeychainStore.anthropicKeyAccount)
@@ -50,6 +58,7 @@ struct SlackAccountsView: View {
                 anthropicSection
                 if !accounts.isEmpty { workspacesSection }
                 connectSection
+                watchSection
                 quickActionsSection
                 diagnosticsSection
                 #if os(macOS)
@@ -188,24 +197,73 @@ struct SlackAccountsView: View {
         }
     }
 
+    // MARK: - Background watching
+
+    private var watchSection: some View {
+        Section {
+            Toggle("Watch Slack in the background", isOn: $watchEnabled)
+
+            if watchEnabled {
+                Picker("Check every", selection: $watchInterval) {
+                    ForEach(SlackWatcher.intervalOptions, id: \.self) { minutes in
+                        Text(minutes >= 60 ? "\(minutes / 60) hr" : "\(minutes) min").tag(minutes)
+                    }
+                }
+
+                Toggle("Analyse new messages automatically", isOn: $watchAutoAnalyze)
+
+                if watchAutoAnalyze {
+                    Picker("At most once every", selection: $watchCooldown) {
+                        ForEach(SlackWatcher.cooldownOptions, id: \.self) { minutes in
+                            Text(minutes >= 60 ? "\(minutes / 60) hr" : "\(minutes) min").tag(minutes)
+                        }
+                    }
+                }
+
+                Text(watcher.statusLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Watching")
+        } footer: {
+            Text("Slack has no push channel for personal tokens — a bot can't see your DMs — so Perch polls. Checking is free: it only asks whether anything is new and notifies you. Analysis costs money, so it's rate limited separately. Refresh always works on demand.")
+        }
+        .onChange(of: watchEnabled) { _, _ in restartWatcher() }
+        .onChange(of: watchInterval) { _, _ in restartWatcher() }
+    }
+
+    private func restartWatcher() {
+        SlackWatcher.shared.restart(accounts: accounts, context: context)
+    }
+
     // MARK: - Quick actions
 
     private var quickActionsSection: some View {
         Section {
+            Toggle("Read only what changed", isOn: $incrementalSync)
             Toggle("Create tasks from the analysis", isOn: $autoCreateTasks)
             #if os(macOS)
             Toggle("Book meetings automatically", isOn: $autoBookMeetings)
             #endif
             TextField("Done message", text: $doneMessage, axis: .vertical)
                 .lineLimit(1...3)
-            if doneMessage != TeamView.defaultDoneMessage {
-                Button("Reset to default") { doneMessage = TeamView.defaultDoneMessage }
-                    .buttonStyle(.borderless)
+            TextField("Check-in message", text: $checkInMessage, axis: .vertical)
+                .lineLimit(2...4)
+            TextField("ETA message", text: $etaMessage, axis: .vertical)
+                .lineLimit(2...4)
+            if doneMessage != TeamView.defaultDoneMessage
+                || checkInMessage != TeamView.defaultCheckInMessage {
+                Button("Reset messages to default") {
+                    doneMessage = TeamView.defaultDoneMessage
+                    checkInMessage = TeamView.defaultCheckInMessage
+                }
+                .buttonStyle(.borderless)
             }
         } header: {
             Text("Quick actions")
         } footer: {
-            Text("When on, a refresh adds a task for each request the analysis judges needs real work — replies it thinks you can answer on the spot are left alone. Tasks appear with a ✨ and never duplicate: nothing new is added for someone who already has an open one.\n\nThe Done message is sent the moment you press Done on someone who's waiting on you — there's no confirmation step, so keep it something you'd always be happy to send.")
+            Text("Reading only what changed skips conversations with nothing new since the last read — most refreshes then cost a fraction of a full one, because the transcript sent to Claude shrinks to the parts that actually moved. Statuses for untouched conversations are kept as they were. Use Full re-read in the look-back menu to ignore the cursors and re-derive everyone.\n\nWhen on, a refresh adds a task for each request the analysis judges needs real work — replies it thinks you can answer on the spot are left alone. Tasks appear with a ✨ and never duplicate: nothing new is added for someone who already has an open one.\n\nThe Done message is sent the moment you press Done on someone who's waiting on you — there's no confirmation step, so keep it something you'd always be happy to send.")
         }
     }
 
@@ -382,6 +440,10 @@ struct SlackAccountsView: View {
 
     private var connectSection: some View {
         Section {
+            DisclosureGroup("No token yet? Let Perch create the Slack app") {
+                SlackAppCreatorSection()
+                    .padding(.vertical, 6)
+            }
             SecureField("xoxp-…", text: $tokenField)
             Button(action: connect) {
                 HStack(spacing: 6) {

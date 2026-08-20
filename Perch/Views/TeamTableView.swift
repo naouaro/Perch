@@ -12,12 +12,20 @@ struct TeamTableView: View {
     let openTasks: [String: Int]
     /// Open follow-up tasks *you* own on each teammate's behalf.
     let openFollowUps: [String: Int]
+    /// Upcoming booked meetings, by Slack user ID.
+    let scheduled: [String: MeetingBooking]
     /// Slack user IDs with a "done" message currently in flight.
     let sendingDone: Set<String>
     let onSelect: (TeamMember) -> Void
     let onFollowUp: (TeamMember) -> Void
     let onAssign: (TeamMember) -> Void
     let onMarkDone: (TeamMember) -> Void
+    let onSchedule: (TeamMember) -> Void
+    /// Slack user IDs with a check-in message in flight.
+    let sendingCheckIn: Set<String>
+    let onCheckIn: (TeamMember) -> Void
+    let sendingEta: Set<String>
+    let onAskEta: (TeamMember) -> Void
 
     @State private var sort: SortColumn = .status
     @State private var ascending = true
@@ -132,7 +140,22 @@ struct TeamTableView: View {
                     Text(member.bestName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
-                    if compact, let date = member.lastMessageAt {
+                    if !compact, let promised = member.promisedAt {
+                        Label(
+                            promised.formatted(.dateTime.weekday(.abbreviated).hour().minute()),
+                            systemImage: member.promisedKind.symbol
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(promised < .now ? Color.red : Color.purple)
+                        .help(member.promisedQuote.isEmpty
+                              ? "They said they'd \(member.promisedKind.verb) then"
+                              : "They \(member.promisedKind.verb) then — \"\(member.promisedQuote)\"")
+                    } else if !compact, let asked = member.lastCheckInAt,
+                       Date().timeIntervalSince(asked) < 48 * 3600 {
+                        Text("asked \(Self.relative.localizedString(for: asked, relativeTo: .now))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    } else if compact, let date = member.lastMessageAt {
                         Text(Self.relative.localizedString(for: date, relativeTo: .now))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
@@ -170,7 +193,15 @@ struct TeamTableView: View {
                 Text(member.headline.isEmpty ? "—" : member.headline)
                     .font(.subheadline)
                     .lineLimit(1)
-                if !compact, !member.detail.isEmpty {
+                if !compact, let booking = scheduled[member.slackUserID], let start = booking.start {
+                    Label(
+                        start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()),
+                        systemImage: "calendar"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Color.indigo)
+                    .lineLimit(1)
+                } else if !compact, !member.detail.isEmpty {
                     Text(member.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -180,10 +211,12 @@ struct TeamTableView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
 
-            // Status. An open follow-up outranks "waiting on you": you already
-            // picked it up, so the row should say so.
+            // Precedence: a booked meeting settles the question outright, then
+            // an open follow-up ("picked up"), then whatever the model said.
             Group {
-                if member.waitingOnMe, (openFollowUps[member.slackUserID] ?? 0) > 0 {
+                if let booking = scheduled[member.slackUserID] {
+                    ScheduledPill(booking: booking, compact: compact)
+                } else if member.waitingOnMe, (openFollowUps[member.slackUserID] ?? 0) > 0 {
                     OnItPill(count: openFollowUps[member.slackUserID] ?? 0, compact: compact)
                 } else {
                     StatusPill(status: member.status, compact: compact)
@@ -237,7 +270,38 @@ struct TeamTableView: View {
 
         HStack(spacing: 4) {
             if !compact {
-                if member.waitingOnMe {
+                if let booking = scheduled[member.slackUserID],
+                   let link = booking.meetLink, let url = URL(string: link) {
+                    Link(destination: url) {
+                        Label("Join", systemImage: "video.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(booking.start.map {
+                        "Meeting at " + $0.formatted(date: .abbreviated, time: .shortened)
+                    } ?? "Join the meeting")
+                } else if member.status == .unknown && !member.waitingOnMe {
+                    Button {
+                        onCheckIn(member)
+                    } label: {
+                        HStack(spacing: 4) {
+                            if sendingCheckIn.contains(member.slackUserID) {
+                                ProgressView().controlSize(.small)
+                            }
+                            Text(sendingCheckIn.contains(member.slackUserID) ? "Asking" : "Ask")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(sendingCheckIn.contains(member.slackUserID))
+                    .help("Ask what they're working on and whether they have capacity")
+                } else if member.wantsMeeting {
+                    // They asked for time — offering it is the useful move.
+                    Button("Schedule") { onSchedule(member) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help("Find the first free slot and send them the invite")
+                } else if member.waitingOnMe {
                     Button {
                         onMarkDone(member)
                     } label: {
@@ -263,6 +327,29 @@ struct TeamTableView: View {
                 }
             }
             Menu {
+                Button {
+                    onAskEta(member)
+                } label: {
+                    Label(
+                        member.lastEtaAskAt == nil ? "Ask how long it'll take…" : "Ask for an ETA again…",
+                        systemImage: "hourglass"
+                    )
+                }
+                .disabled(sendingEta.contains(member.slackUserID))
+                Button {
+                    onCheckIn(member)
+                } label: {
+                    Label(
+                        checkInLabel(for: member),
+                        systemImage: "questionmark.bubble"
+                    )
+                }
+                .disabled(sendingCheckIn.contains(member.slackUserID))
+                Button {
+                    onSchedule(member)
+                } label: {
+                    Label("Schedule a meeting…", systemImage: "calendar.badge.plus")
+                }
                 if member.waitingOnMe {
                     Button {
                         onMarkDone(member)
@@ -300,6 +387,15 @@ struct TeamTableView: View {
         }
     }
 
+    /// Names the last check-in in the menu so you don't ask twice by accident.
+    private func checkInLabel(for member: TeamMember) -> String {
+        guard let asked = member.lastCheckInAt,
+              Date().timeIntervalSince(asked) < 48 * 3600 else {
+            return "Ask what they're on…"
+        }
+        return "Ask again (asked \(Self.relative.localizedString(for: asked, relativeTo: .now)))"
+    }
+
     private static let relative: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
@@ -315,6 +411,33 @@ struct TeamTableView: View {
         static let load: CGFloat = 74
         static let action: CGFloat = 122
         static let actionCompact: CGFloat = 28
+    }
+}
+
+/// Shown once a meeting is on the calendar. Outranks every other state: the
+/// question of what they need from you has been answered with a time.
+struct ScheduledPill: View {
+    let booking: MeetingBooking
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "calendar.badge.checkmark")
+                .font(.system(size: 9, weight: .semibold))
+            if !compact {
+                Text("Scheduled")
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, compact ? 6 : 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Color.indigo.opacity(0.15)))
+        .overlay(Capsule().strokeBorder(Color.indigo.opacity(0.3), lineWidth: 0.5))
+        .foregroundStyle(Color.indigo)
+        .help(booking.start.map {
+            "Meeting " + $0.formatted(date: .abbreviated, time: .shortened)
+        } ?? "Meeting scheduled")
     }
 }
 

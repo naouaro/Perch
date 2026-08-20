@@ -10,10 +10,16 @@ import SwiftData
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @AppStorage("didSeedSampleData") private var didSeedSampleData = false
+    @AppStorage("didFinishWelcome") private var didFinishWelcome = false
+    @State private var showingWelcome = false
 
     var body: some View {
         shell
+            .sheet(isPresented: $showingWelcome) { WelcomeView() }
             .task {
+                // First run: walk them through it rather than leaving an empty
+                // board and a gear icon to find.
+                if !didFinishWelcome { showingWelcome = true }
                 ReminderCenter.shared.requestAuthorizationIfNeeded()
                 if !didSeedSampleData {
                     SampleData.seedIfEmpty(context)

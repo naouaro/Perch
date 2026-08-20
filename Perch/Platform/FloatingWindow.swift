@@ -325,8 +325,11 @@ private struct MinimizedPill: View {
     @Query private var tasks: [TaskItem]
     @Query private var members: [TeamMember]
     @Query private var bookings: [MeetingBooking]
+    @ObservedObject private var watcher = SlackWatcher.shared
 
     private var activeCount: Int { tasks.lazy.filter { !$0.isDone }.count }
+    /// Parked work whose date has arrived.
+    private var dueCount: Int { tasks.lazy.filter { $0.isOverdue }.count }
     private var unseenBookings: Int {
         bookings.lazy.filter(\.isUnseen).count
     }
@@ -350,6 +353,20 @@ private struct MinimizedPill: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.orange)
                     .help("\(waitingCount) teammate(s) waiting on you")
+            }
+
+            if dueCount > 0 {
+                Label("\(dueCount)", systemImage: "hourglass.bottomhalf.filled")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.red)
+                    .help("\(dueCount) parked task(s) now due")
+            }
+
+            if watcher.pendingMessageCount > 0 {
+                Label("\(watcher.pendingMessageCount)", systemImage: "bell.badge.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.orange)
+                    .help("\(watcher.pendingMessageCount) new Slack message(s) since the last read")
             }
 
             if unseenBookings > 0 {

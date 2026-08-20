@@ -32,10 +32,19 @@ struct BoardView: View {
         case .all:    return scopedTasks
         case .active: return scopedTasks.filter { !$0.isDone }
         case .done:   return scopedTasks.filter { $0.isDone }
+        case .waiting:
+            return scopedTasks.filter { !$0.isDone && $0.dueDate != nil }
         }
     }
 
     private var visibleTasks: [TaskItem] {
+        // A dated list only makes sense in date order, so Waiting overrides
+        // whatever sort is otherwise selected.
+        if filter == .waiting {
+            return statusFiltered.sorted {
+                ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture)
+            }
+        }
         switch sortMode {
         case .manual:
             return statusFiltered   // already sorted by sortIndex via @Query
@@ -58,6 +67,11 @@ struct BoardView: View {
     }
 
     private var canReorder: Bool { sortMode == .manual && filter == .all }
+
+    /// Overdue items in the Waiting list — the ones that have come back round.
+    private var overdueWaiting: Int {
+        scopedTasks.filter { !$0.isDone && $0.isOverdue }.count
+    }
 
     // MARK: - Body
 
@@ -113,6 +127,18 @@ struct BoardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+
+            if overdueWaiting > 0 {
+                Button {
+                    filter = .waiting
+                } label: {
+                    Label("\(overdueWaiting)", systemImage: "exclamationmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .help("\(overdueWaiting) parked task(s) now due")
+            }
 
             Menu {
                 Picker("Sort by", selection: $sortMode) {
@@ -220,6 +246,8 @@ struct BoardView: View {
         case .all:    return "No tasks yet.\nAdd one above to get started."
         case .active: return "Nothing active.\nEnjoy the calm 🌤"
         case .done:   return "No completed tasks yet."
+        case .waiting:
+            return "Nothing parked on a date.\nWhen a teammate commits to a time, it lands here."
         }
     }
 

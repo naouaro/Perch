@@ -1,6 +1,30 @@
 import SwiftUI
 import SwiftData
 
+/// What a teammate's named time actually refers to. A start date and a
+/// delivery date deserve different follow-ups.
+enum PromiseKind: String, Codable {
+    case completion
+    case start
+    case update
+
+    var verb: String {
+        switch self {
+        case .completion: return "finishes"
+        case .start:      return "starts"
+        case .update:     return "reports back"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .completion: return "hourglass"
+        case .start:      return "play.circle"
+        case .update:     return "bubble.left"
+        }
+    }
+}
+
 /// A teammate in a connected workspace, plus the most recent status the model
 /// inferred for them. Only the *derived* status is persisted — raw Slack
 /// message text is used to build the prompt and then discarded.
@@ -36,6 +60,17 @@ final class TeamMember {
     /// `lastMessageAt`, this settles most "have I already answered?" questions.
     var lastReplyFromMeAt: Date?
     var statusUpdatedAt: Date?
+    /// When you last asked them what they're working on.
+    var lastCheckInAt: Date?
+    /// When you last asked how long something would take.
+    var lastEtaAskAt: Date?
+    /// A deadline they committed to, resolved from their own words.
+    var promisedAt: Date?
+    /// The words they used, kept so the commitment is auditable and so the
+    /// claim can be checked against the transcript before it's trusted.
+    var promisedQuote: String = ""
+    /// completion · start · update
+    var promisedKindRaw: String = ""
 
     var account: SlackAccount?
 
@@ -81,6 +116,9 @@ final class TeamMember {
         if !displayName.isEmpty { return displayName }
         return slackUserID
     }
+
+    /// What they said would happen at `promisedAt`.
+    var promisedKind: PromiseKind { PromiseKind(rawValue: promisedKindRaw) ?? .completion }
 
     /// Deep link that opens this person's DM in the Slack app.
     var slackURL: URL? {

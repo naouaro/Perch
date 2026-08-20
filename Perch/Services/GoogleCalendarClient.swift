@@ -221,6 +221,17 @@ final class CalendarStore: ObservableObject {
         lastError = failures.isEmpty ? nil : failures.joined(separator: "\n")
     }
 
+    /// Records an event we just created so it counts as busy straight away.
+    ///
+    /// Without this, anything computing free slots from the list loaded at the
+    /// start of a batch keeps offering a slot that has just been taken — which
+    /// is how two people end up booked into the same half hour.
+    func add(_ event: CalendarEvent) {
+        guard !events.contains(where: { $0.id == event.id }) else { return }
+        events.append(event)
+        events.sort { $0.start < $1.start }
+    }
+
     /// Slots that don't collide with anything already on a calendar.
     func free(_ slots: [MeetingSlot]) -> [MeetingSlot] {
         let busy = events.filter(\.blocksTime)

@@ -19,6 +19,33 @@ Real screenshots contain colleagues' names and message content — see PRIVACY b
 
 ---
 
+## Install
+
+**Just want to use it** — download `Perch.dmg` from the
+[latest release](https://github.com/REPLACE_GITHUB_USER/Perch/releases/latest),
+drag Perch to Applications, open it. A 5-minute setup wizard does the rest —
+no code, no config files.
+
+**Homebrew:**
+
+```sh
+brew install --cask REPLACE_GITHUB_USER/tap/perch
+```
+
+**Want to hack on it** — you need Xcode, nothing else:
+
+```sh
+git clone https://github.com/REPLACE_GITHUB_USER/Perch.git
+cd Perch
+./scripts/dev-build.sh     # builds and launches; no signing setup needed
+```
+
+The wizard walks through connecting Claude (it auto-detects Claude Code) and
+creating your Slack app. Google Calendar and SQL Server are optional and can be
+added later from settings.
+
+---
+
 ## What it does
 
 **Tasks** — a small always-on-top panel on macOS that shrinks to a pill in place
@@ -47,6 +74,16 @@ Four responses to "someone needs something", scaled to what it actually takes:
 
 Tasks the analysis judges to be real work get created automatically, tagged ✨,
 deduplicated so refreshes never pile up copies.
+
+**It runs itself.** A background watcher polls Slack every few minutes (checking
+is free — it only asks what's new), notifies you by name when messages arrive,
+and analyses on a separate, rate-limited cadence. Refreshes are **incremental**:
+a conversation with nothing new is skipped entirely, so a quiet refresh costs
+$0 and a typical one costs a fraction of a full read. **Commitments become
+follow-ups**: when a teammate answers "how long do you need?" with a time — in
+either language, "tomorrow at 3" or "بكرة الساعة ٣" — the analysis resolves it,
+dates a task, and reminds you when it comes due. The **Waiting** filter on the
+Tasks board is where everything parked on a date lives.
 
 **Meetings** — set your weekly hours and slot length; Perch generates the
 concrete bookable slots that fall out of them.
@@ -170,8 +207,15 @@ Team ▸ ⚙︎ ▸ **Claude access**. The three modes differ in *what they spen
 
 ### 3. Connect Slack
 
-At [api.slack.com/apps](https://api.slack.com/apps) create an app from scratch,
-add these **User Token Scopes**, install it, and paste the `xoxp-` token:
+The wizard's **Automatic** mode does this for you: paste one app configuration
+token (generated at [api.slack.com/apps](https://api.slack.com/apps) under
+*Your App Configuration Tokens*) and Perch creates the Slack app itself — right
+name, every scope, nothing to configure — then opens the page where you click
+**Install to Workspace** and copy the token it produces.
+
+The manual path, if you prefer to see exactly what you're installing: create an
+app **from a manifest** using `setup/slack-app-manifest.yaml`, install it, and
+paste the `xoxp-` token. The scopes, either way:
 
 ```
 channels:history  channels:read
@@ -300,10 +344,11 @@ before the Change Date, open an issue.
 
 ## Contributing
 
-Issues and pull requests welcome. Useful areas: **incremental sync** (refreshes
-still re-read the whole window, which is both the biggest cost and the biggest
-latency), email as a second channel, Slack Socket Mode for live updates, and a
-REST layer so iOS can reach SQL Server and Google.
+Issues and pull requests welcome. Useful areas: wiring the hosted OAuth bounce
+page (`setup/slack-oauth-bounce.html`) into the wizard for zero-copy Slack
+setup, email as a second channel on the same pipeline, EventKit so Apple
+Calendar counts as busy time, and a REST layer so iOS can reach SQL Server and
+Google.
 
 If you file a bug about analysis quality, the single most useful attachment is a
 **redacted** transcript from Team ▸ ⚙︎ ▸ *Save transcripts* — it distinguishes

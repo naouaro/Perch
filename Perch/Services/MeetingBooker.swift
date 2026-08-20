@@ -48,14 +48,17 @@ enum MeetingBooker {
 
         let slack = SlackClient(token: slackToken)
         var handled = 0
+        var claimed: [MeetingSlot] = []
 
         for request in requests {
             // Don't act twice on the same person's request.
             if hasRecentBooking(for: request.member.slackUserID, context: context) { continue }
 
             let slot = firstFreeSlotThisWeek(
-                rules: rules, slotMinutes: slotMinutes, bufferMinutes: bufferMinutes
+                rules: rules, slotMinutes: slotMinutes,
+                bufferMinutes: bufferMinutes, excluding: claimed
             )
+            if let slot { claimed.append(slot) }
 
             if let slot, let google = pickCalendar(for: request.member, from: googleAccounts) {
                 await book(
@@ -81,6 +84,7 @@ enum MeetingBooker {
         rules: [AvailabilityRule],
         slotMinutes: Int,
         bufferMinutes: Int,
+        excluding claimed: [MeetingSlot] = [],
         now: Date = .now,
         calendar: Calendar = .current
     ) -> MeetingSlot? {
@@ -97,7 +101,13 @@ enum MeetingBooker {
             .filter { $0.start >= earliest && $0.start < week.end }
             .sorted { $0.start < $1.start }
 
-        return CalendarStore.shared.free(candidates).first
+        // `claimed` covers slots booked earlier in this same batch — real
+        // bookings that may not have reached the calendar list yet.
+        return CalendarStore.shared.free(candidates).first { candidate in
+            !claimed.contains { taken in
+                taken.start < candidate.end && candidate.start < taken.end
+            }
+        }
     }
 
     /// Prefer a calendar on the requester's own email domain — that's usually
@@ -139,6 +149,10 @@ enum MeetingBooker {
                 attendeeEmails: [member.email].compactMap { $0 }
             )
 
+            // Before anything else: make this slot busy. The next request in
+            // the same batch recomputes free slots from this list.
+            CalendarStore.shared.add(event)
+
             let message = bookedMessage(
                 name: member.bestName, slot: slot,
                 topic: request.topic, link: event.meetLink
@@ -159,6 +173,12 @@ enum MeetingBooker {
                 messageSent: message
             )
             context.insert(record)
+
+            // They asked for time and now have it — the row must stop saying
+            // they're waiting. The durable version of this is derived from the
+            // booking record; this just makes it immediate.
+            member.wantsMeeting = false
+            member.waitingOnMe = false
 
             ReminderCenter.shared.notify(
                 title: "Meeting booked — \(member.bestName)",

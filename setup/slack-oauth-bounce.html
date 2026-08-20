@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  Perch — Slack OAuth bounce page.
+
+  Slack requires HTTPS redirect URLs (no loopback exception), so per-user
+  Perch apps redirect HERE after the user clicks Allow, and this page bounces
+  the one-time authorization code to the Perch app listening on localhost.
+  The code is useless on its own: exchanging it requires the app's
+  client_secret, which never leaves the user's machine, and it expires in
+  ten minutes.
+
+  Deploy: host this file at a stable HTTPS URL (GitHub Pages works — e.g.
+  https://<user>.github.io/Perch/slack-oauth-bounce.html), then set that URL
+  in Perch's build config so created apps register it in redirect_urls.
+  This page must stay static and must never log query strings.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Connecting Perch…</title>
+  <style>
+    body { font: 17px/1.5 -apple-system, system-ui, sans-serif;
+           display: grid; place-items: center; min-height: 90vh;
+           background: #fafafa; color: #1d1d1f; }
+    .card { max-width: 26rem; text-align: center; padding: 2rem; }
+    .muted { color: #6e6e73; font-size: .9rem; }
+    code { background: #eee; padding: .1rem .35rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 id="headline">Connecting Perch…</h2>
+    <p id="detail" class="muted">Handing the sign-in back to the app on your Mac.</p>
+  </div>
+  <script>
+    // Keep in sync with SlackAppCreator's loopback listener port.
+    var PORT = 48620;
+    var params = new URLSearchParams(location.search);
+    var code = params.get("code");
+    var state = params.get("state");
+    var error = params.get("error");
+
+    if (error) {
+      document.getElementById("headline").textContent = "Sign-in didn't complete";
+      document.getElementById("detail").textContent =
+        "Slack reported: " + error + ". You can close this tab and try again from Perch.";
+    } else if (code) {
+      var target = "http://127.0.0.1:" + PORT + "/slack-callback?code=" +
+        encodeURIComponent(code) + (state ? "&state=" + encodeURIComponent(state) : "");
+      // Perch is listening locally; hand the code over and let it finish.
+      location.replace(target);
+      setTimeout(function () {
+        document.getElementById("headline").textContent = "Almost there";
+        document.getElementById("detail").innerHTML =
+          "If nothing happened, make sure <strong>Perch is open</strong> on this Mac, " +
+          "then go back and click <em>Allow</em> again. (This code expires after ten minutes.)";
+      }, 2500);
+    } else {
+      document.getElementById("headline").textContent = "Nothing to do";
+      document.getElementById("detail").textContent =
+        "This page only exists to hand a Slack sign-in back to the Perch app.";
+    }
+  </script>
+</body>
+</html>

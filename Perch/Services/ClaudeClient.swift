@@ -18,6 +18,16 @@ struct MemberVerdict: Decodable {
     let meetingRequest: Bool
     /// What the meeting would be about, for the invite title.
     let meetingTopic: String
+    /// The exact words in which they asked for time. Verified against the
+    /// transcript before any booking happens — a claim that can't be quoted
+    /// isn't a claim.
+    let meetingRequestQuote: String
+    /// ISO-8601 datetime they committed to, or empty.
+    let promisedDeadline: String
+    /// Their verbatim words expressing it.
+    let promisedQuote: String
+    /// What happens at that time: completion, start, or an update.
+    let promisedKind: String
 
     enum CodingKeys: String, CodingKey {
         case slackUserID = "slack_user_id"
@@ -27,6 +37,10 @@ struct MemberVerdict: Decodable {
         case suggestedTask = "suggested_task"
         case meetingRequest = "meeting_request"
         case meetingTopic = "meeting_topic"
+        case meetingRequestQuote = "meeting_request_quote"
+        case promisedDeadline = "promised_deadline"
+        case promisedQuote = "promised_quote"
+        case promisedKind = "promised_kind"
     }
 }
 
@@ -234,7 +248,8 @@ struct ClaudeClient: TeamStatusEngine {
                         "slack_user_id", "status", "headline",
                         "detail", "waiting_on_you", "confidence", "evidence",
                         "needs_task", "suggested_task",
-                        "meeting_request", "meeting_topic"
+                        "meeting_request", "meeting_topic", "meeting_request_quote",
+                        "promised_deadline", "promised_quote", "promised_kind"
                     ],
                     "properties": [
                         "slack_user_id": [
@@ -283,6 +298,23 @@ struct ClaudeClient: TeamStatusEngine {
                         "meeting_topic": [
                             "type": "string",
                             "description": "Short subject line for the meeting, or an empty string."
+                        ],
+                        "meeting_request_quote": [
+                            "type": "string",
+                            "description": "Verbatim words from the transcript asking for time. Empty unless meeting_request is true."
+                        ],
+                        "promised_deadline": [
+                            "type": "string",
+                            "description": "ISO-8601 datetime with offset that they committed to, e.g. 2026-08-21T15:00:00+03:00. Empty when they committed to nothing."
+                        ],
+                        "promised_quote": [
+                            "type": "string",
+                            "description": "Verbatim words expressing that commitment. Empty when there is none."
+                        ],
+                        "promised_kind": [
+                            "type": "string",
+                            "enum": ["completion", "start", "update", ""],
+                            "description": "What happens at that time. Empty when there is no committed date."
                         ]
                     ]
                 ]

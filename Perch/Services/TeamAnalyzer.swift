@@ -24,11 +24,42 @@ final class TeamAnalyzer: ObservableObject {
     @Published private(set) var tasksCreated = 0
     /// Meeting requests acted on by the last refresh.
     @Published private(set) var meetingsHandled = 0
+    /// Claimed meeting requests rejected because the quote wasn't in the
+    /// transcript. Surfaced so a drifting model is visible rather than silent.
+    @Published private(set) var unverifiedMeetingClaims = 0
+    /// Deadlines captured from teammates' own words this run.
+    @Published private(set) var promisesCaptured = 0
 
     #if os(macOS)
     private var pendingMeetingRequests: [MeetingBooker.Request] = []
     private var pendingMeetingAccount: SlackAccount?
     #endif
+
+    /// Read only what changed since the last analysis.
+    static let incrementalKey = "incrementalSync"
+
+    static var isIncremental: Bool {
+        UserDefaults.standard.object(forKey: incrementalKey) as? Bool ?? true
+    }
+
+    /// Last analysed Slack timestamp per conversation, keyed by workspace.
+    /// A conversation with nothing new since its cursor cannot have changed
+    /// anyone's status — statuses only move when somebody says something.
+    private static func analysisCursors() -> [String: String] {
+        guard let data = UserDefaults.standard.data(forKey: "analysisCursors"),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data)
+        else { return [:] }
+        return decoded
+    }
+
+    private static func setAnalysisCursors(_ cursors: [String: String]) {
+        guard let data = try? JSONEncoder().encode(cursors) else { return }
+        UserDefaults.standard.set(data, forKey: "analysisCursors")
+    }
+
+    static func resetCursors() {
+        UserDefaults.standard.removeObject(forKey: "analysisCursors")
+    }
 
     /// Whether a refresh turns "needs work" into an actual task.
     static let autoCreateTasksKey = "autoCreateTasks"
@@ -68,7 +99,12 @@ final class TeamAnalyzer: ObservableObject {
     /// didn't cover.
     private let maxUserLookups = 25
 
-    func refresh(accounts: [SlackAccount], context: ModelContext, lookbackDays: Int) async {
+    func refresh(
+        accounts: [SlackAccount],
+        context: ModelContext,
+        lookbackDays: Int,
+        fullRead: Bool = false
+    ) async {
         guard !isRunning else { return }
 
         let enabled = accounts.filter(\.isEnabled)
@@ -90,6 +126,8 @@ final class TeamAnalyzer: ObservableObject {
         lastError = nil
         tasksCreated = 0
         meetingsHandled = 0
+        unverifiedMeetingClaims = 0
+        promisesCaptured = 0
         defer { isRunning = false; progressNote = "" }
 
         let since = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: .now) ?? .now
@@ -104,7 +142,8 @@ final class TeamAnalyzer: ObservableObject {
                     context: context,
                     since: since,
                     lookbackDays: lookbackDays,
-                    engine: engine
+                    engine: engine,
+                    incremental: Self.isIncremental && !fullRead
                 )
                 account.lastSyncedAt = .now
                 account.lastSyncError = nil
@@ -163,6 +202,12 @@ final class TeamAnalyzer: ObservableObject {
         if meetingsHandled > 0 {
             summaries.append("\(meetingsHandled) meeting request(s) handled")
         }
+        if promisesCaptured > 0 {
+            summaries.append("\(promisesCaptured) deadline(s) captured")
+        }
+        if unverifiedMeetingClaims > 0 {
+            summaries.append("\(unverifiedMeetingClaims) unverified meeting claim(s) rejected")
+        }
         scanSummary = summaries.isEmpty ? nil : summaries.joined(separator: " · ")
         lastError = failures.isEmpty ? nil : failures.joined(separator: "\n")
         try? context.save()
@@ -175,7 +220,8 @@ final class TeamAnalyzer: ObservableObject {
         context: ModelContext,
         since: Date,
         lookbackDays: Int,
-        engine: TeamStatusEngine
+        engine: TeamStatusEngine,
+        incremental: Bool
     ) async throws -> String {
         guard let token = KeychainStore.read(account: account.tokenKey) else {
             throw SlackError.api("invalid_auth")
@@ -217,9 +263,29 @@ final class TeamAnalyzer: ObservableObject {
         // When I last wrote to each person, keyed by DM counterpart.
         var myLastReply: [String: Date] = [:]
 
+        var cursors = Self.analysisCursors()
+        var unchanged = 0
+
         for conversation in ordered {
             if conversation.isIM == true, let counterpart = conversation.user {
                 dmCounterparts.insert(counterpart)
+            }
+
+            let cursorKey = "\(account.teamID)|\(conversation.id)"
+
+            // Cheap probe: has anything been said since we last looked? A
+            // conversation that hasn't moved cannot have changed anyone's
+            // status, so it costs no transcript and no model tokens.
+            if incremental, let mark = cursors[cursorKey] {
+                let markDate = SlackClient.date(fromTS: mark)
+                let probe = (try? await client.history(
+                    channel: conversation.id, since: markDate, limit: 5
+                )) ?? []
+                let moved = probe.contains { $0.isSubstantive && $0.date > markDate }
+                if !moved {
+                    unchanged += 1
+                    continue
+                }
             }
             let label = self.label(for: conversation, usersByID: usersByID)
             progressNote = "Reading \(label)…"
@@ -236,6 +302,12 @@ final class TeamAnalyzer: ObservableObject {
                 )
             } catch SlackError.api(let code) where code == "not_in_channel" || code == "channel_not_found" {
                 continue    // lost access since the conversation list was built
+            }
+
+            if let newest = messages.map(\.ts).max(by: {
+                ($0 as NSString).doubleValue < ($1 as NSString).doubleValue
+            }) {
+                cursors["\(account.teamID)|\(conversation.id)"] = newest
             }
 
             let kept = messages.filter { $0.isSubstantive && $0.date >= since }
@@ -273,6 +345,15 @@ final class TeamAnalyzer: ObservableObject {
             }
         }
 
+        Self.setAnalysisCursors(cursors)
+
+        if incremental && gathered.isEmpty {
+            // Deliberately no staling here: silence means "unchanged", not
+            // "gone quiet". Wiping statuses on an incremental pass would erase
+            // a real request nobody has answered yet.
+            return "\(account.teamName): nothing new (\(unchanged) conversations unchanged)"
+        }
+
         gathered.sort { $0.message.date < $1.message.date }
 
         // Only people who actually spoke are worth spending model tokens on;
@@ -298,8 +379,11 @@ final class TeamAnalyzer: ObservableObject {
             resolved[id] ?? SlackUser(unknownID: id)
         }
         .sorted { $0.bestRealName < $1.bestRealName }
-        let quiet = quietIDs.compactMap { resolved[$0] }
-            .sorted { $0.bestRealName < $1.bestRealName }
+        // "Free" is a claim about a whole window, so only assert it on a full
+        // read — an incremental pass just didn't look at those conversations.
+        let quiet = incremental
+            ? []
+            : quietIDs.compactMap { resolved[$0] }.sorted { $0.bestRealName < $1.bestRealName }
 
         guard !speakers.isEmpty || !quiet.isEmpty else {
             markEveryoneStale(in: account, lookbackDays: lookbackDays)
@@ -307,9 +391,12 @@ final class TeamAnalyzer: ObservableObject {
         }
 
         var report = TeamStatusReport(members: [])
+        // Kept in scope so claimed quotes can be checked against exactly the
+        // text the model was shown.
+        var transcript = ""
         if !speakers.isEmpty {
             progressNote = "Asking Claude about \(speakers.count) teammates…"
-            let transcript = buildTranscript(
+            transcript = buildTranscript(
                 gathered,
                 roster: speakers,
                 usersByID: resolved,
@@ -335,10 +422,25 @@ final class TeamAnalyzer: ObservableObject {
             report = result.report
         }
 
+        // Trust, then verify. A meeting request is the highest-consequence
+        // thing the model can assert — it books a real person's time — so the
+        // claim is only accepted if the words it quotes actually appear in the
+        // transcript it was given.
+        let verifiedMeetings = Self.verifiedMeetingRequests(in: report, transcript: transcript)
+        let rejected = report.members.filter {
+            $0.meetingRequest && !verifiedMeetings.contains($0.slackUserID)
+        }
+        if !rejected.isEmpty {
+            unverifiedMeetingClaims += rejected.count
+        }
+
         apply(
             report: report,
+            verifiedMeetings: verifiedMeetings,
+            transcript: transcript,
             roster: speakers + quiet,
             quiet: Set(quiet.map(\.id)),
+            staleOthers: !incremental,
             gathered: gathered,
             myLastReply: myLastReply,
             account: account,
@@ -346,7 +448,9 @@ final class TeamAnalyzer: ObservableObject {
             lookbackDays: lookbackDays
         )
 
-        var summary = "\(account.teamName): \(speakers.count) active, \(quiet.count) free, \(gathered.count) messages"
+        var summary = incremental
+            ? "\(account.teamName): \(speakers.count) changed, \(unchanged) unchanged, \(gathered.count) messages"
+            : "\(account.teamName): \(speakers.count) active, \(quiet.count) free, \(gathered.count) messages"
         if skipped > 0 { summary += ", \(skipped) conversations over budget" }
         return summary
     }
@@ -464,6 +568,11 @@ final class TeamAnalyzer: ObservableObject {
         lines.append("You are reporting for \(selfName) (\(account.authedUserID)) in the \(account.teamName) Slack workspace.")
         lines.append("Their own messages are marked \"(you)\" — use those to judge what has already been answered.")
         lines.append("Everything below happened in the last \(lookbackDays) day(s), except lines marked \"thread opener\", which are older context for a thread that is still active.")
+        // Relative deadlines ("tomorrow at 3") are meaningless without a now.
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withInternetDateTime]
+        stamp.timeZone = TimeZone.current
+        lines.append("The current date and time is \(stamp.string(from: .now)) (\(TimeZone.current.identifier)). Resolve any relative date against this.")
         lines.append("")
         lines.append("## Roster")
         for user in roster {
@@ -550,10 +659,122 @@ final class TeamAnalyzer: ObservableObject {
 
     // MARK: - Persisting verdicts
 
+    /// Meeting requests whose quoted words are genuinely in the transcript.
+    ///
+    /// Normalised loosely — case, whitespace and common punctuation — so a
+    /// faithful quote survives, while an invented or paraphrased one does not.
+    static func verifiedMeetingRequests(
+        in report: TeamStatusReport,
+        transcript: String
+    ) -> Set<String> {
+        let haystack = normalise(transcript)
+        var verified: Set<String> = []
+
+        for member in report.members where member.meetingRequest {
+            let quote = normalise(member.meetingRequestQuote)
+            // Too short to be evidence of anything.
+            guard quote.count >= 8 else { continue }
+            if haystack.contains(quote) { verified.insert(member.slackUserID) }
+        }
+        return verified
+    }
+
+    private static func normalise(_ text: String) -> String {
+        let stripped = text.lowercased()
+            .replacingOccurrences(of: "[\\p{P}\\p{S}]", with: " ", options: .regularExpression)
+        return stripped
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// Turns "I'll have it Thursday" into a dated task with a reminder.
+    ///
+    /// The quote is checked against the transcript first, for the same reason
+    /// meeting requests are: a commitment the model can't quote is one it
+    /// invented, and this one ends up as an alarm on your calendar.
+    private func applyPromise(
+        _ verdict: MemberVerdict,
+        to member: TeamMember,
+        transcript: String,
+        context: ModelContext
+    ) {
+        guard !verdict.promisedDeadline.isEmpty,
+              !verdict.promisedQuote.isEmpty,
+              let deadline = Self.parseDeadline(verdict.promisedDeadline),
+              deadline > Date().addingTimeInterval(-3600)
+        else { return }
+
+        let quote = Self.normalise(verdict.promisedQuote)
+        guard quote.count >= 4, Self.normalise(transcript).contains(quote) else { return }
+        // Nothing to do if they've simply restated the same commitment.
+        guard member.promisedAt != deadline else { return }
+
+        member.promisedAt = deadline
+        member.promisedQuote = verdict.promisedQuote
+        member.promisedKindRaw = verdict.promisedKind.isEmpty ? "completion" : verdict.promisedKind
+
+        // Prefer dating work they already own; otherwise make something to
+        // follow up on, so a commitment can't be made and then forgotten.
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        let theirs = tasks
+            .filter { !$0.isDone && $0.assigneeSlackUserID == member.slackUserID }
+            .sorted { $0.createdAt > $1.createdAt }
+
+        let target: TaskItem
+        if let existing = theirs.first {
+            target = existing
+        } else {
+            let nextIndex = (tasks.map(\.sortIndex).max() ?? 0) + 1
+            let subject = member.headline.isEmpty ? "committed work" : member.headline
+            let kind = PromiseKind(rawValue: verdict.promisedKind) ?? .completion
+            target = TaskItem(
+                title: "\(member.bestName) \(kind.verb): \(subject)",
+                notes: "They said: \(verdict.promisedQuote)",
+                sortIndex: nextIndex,
+                assigneeSlackUserID: member.slackUserID,
+                assigneeName: member.bestName
+            )
+            target.autoCreated = true
+            context.insert(target)
+            tasksCreated += 1
+        }
+
+        target.dueDate = deadline
+        target.hasReminder = true
+        ReminderCenter.shared.refresh(for: target)
+        promisesCaptured += 1
+    }
+
+    /// Accepts the ISO forms the model realistically emits.
+    static func parseDeadline(_ text: String) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: trimmed) { return date }
+
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        if let date = plain.date(from: trimmed) { return date }
+
+        // No offset supplied — read it as local time rather than discarding it.
+        let local = DateFormatter()
+        local.locale = Locale(identifier: "en_US_POSIX")
+        local.timeZone = .current
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
+            local.dateFormat = format
+            if let date = local.date(from: trimmed) { return date }
+        }
+        return nil
+    }
+
     private func apply(
         report: TeamStatusReport,
+        verifiedMeetings: Set<String>,
+        transcript: String,
         roster: [SlackUser],
         quiet: Set<String>,
+        staleOthers: Bool,
         gathered: [GatheredMessage],
         myLastReply: [String: Date],
         account: SlackAccount,
@@ -624,8 +845,10 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = verdict.waitingOnYou
                 member.needsTask = verdict.needsTask
                 member.suggestedTask = verdict.suggestedTask
+                applyPromise(verdict, to: member, transcript: transcript, context: context)
                 member.wantsMeeting = verdict.meetingRequest
-                member.meetingTopic = verdict.meetingTopic
+                    && verifiedMeetings.contains(user.id)
+                member.meetingTopic = member.wantsMeeting ? verdict.meetingTopic : ""
             } else {
                 member.status = .unknown
                 member.headline = "Not covered in this run"
@@ -649,16 +872,22 @@ final class TeamAnalyzer: ObservableObject {
         // sees the same state the board shows.
         if MeetingBooker.autoBooks {
             pendingMeetingRequests.append(contentsOf: account.members
-                .filter { $0.wantsMeeting && $0.waitingOnMe }
+                // Only act autonomously on claims the model itself rates
+                // high-confidence AND that survived quote verification.
+                // Anything weaker surfaces as a Schedule button instead.
+                .filter { $0.wantsMeeting && $0.waitingOnMe && $0.confidence == .high }
                 .map { MeetingBooker.Request(member: $0, topic: $0.meetingTopic) })
             pendingMeetingAccount = account
         }
         #endif
 
-        // Anyone previously tracked who said nothing this window: report that
-        // plainly rather than leaving a stale status on screen.
-        for member in account.members where !rosterIDs.contains(member.slackUserID) {
-            markStale(member, lookbackDays: lookbackDays)
+        // On a full read, someone absent from the window really has gone quiet.
+        // On an incremental pass their conversation simply didn't move, and
+        // their existing status is still the best information we have.
+        if staleOthers {
+            for member in account.members where !rosterIDs.contains(member.slackUserID) {
+                markStale(member, lookbackDays: lookbackDays)
+            }
         }
     }
 
@@ -748,12 +977,33 @@ final class TeamAnalyzer: ObservableObject {
     that timestamp is newer than their last message and the conversation shows \
     you engaging with their ask, they are not waiting on you.
 
-    Asks are often indirect — "any update on X?", "when you get a chance", \
-    "@name ?", a reminder they already sent once, or a decision that cannot move \
-    without an answer. Being polite does not make it optional. Where a genuine \
-    ask is still open by the test above, report it even if you are unsure, using \
-    low or medium confidence. A person can have several open asks: put the most \
-    important in the headline and the rest in the detail.
+    An ask is frequently not a question. Any of these is an ask:
+
+    - a stated need or want — "I need X", "I want X", "we're missing X", \
+    "عايز/محتاج"
+    - a report of being blocked or lacking access — "I don't have permission", \
+    "it won't let me in", "I can't see the companies", "I'm stuck"
+    - anything only the person you are reporting for can grant: an account, \
+    access, credentials, permissions, a licence, budget, a decision, an \
+    approval, or a file only they hold
+    - an indirect nudge — "any update on X?", "when you get a chance", "@name ?", \
+    or a reminder they already sent once
+    - a decision that cannot move until they answer
+
+    If someone states a need that only they can satisfy, that is waiting_on_you \
+    — even with no question mark, no "please", and no direct address. People \
+    routinely describe a problem instead of making a request, and in many \
+    languages a bare statement of need IS the request. Do not require the \
+    grammar of a question.
+
+    Judge by who can resolve it, not by how politely it was phrased. Being \
+    polite does not make it optional. Where a genuine ask is still open by the \
+    ordering test above, report it even if you are unsure, using low or medium \
+    confidence. A person can have several open asks: put the most important in \
+    the headline and the rest in the detail.
+
+    A need aimed at somebody else — waiting on a vendor, another team, or a \
+    colleague who isn't you — is blocked, not waiting_on_you.
 
     Fields:
     - headline: under ten words. What they're on, or what they need.
@@ -774,14 +1024,55 @@ final class TeamAnalyzer: ObservableObject {
     - suggested_task: when needs_task is true, an imperative title under ten \
     words, written from the user's side: "Send Sara the Q3 cost centre", \
     "Review Tarek's contract draft". Empty string when needs_task is false.
-    - meeting_request: true only when they are asking for synchronous time with \
-    you — a call, a chat, a sync, "do you have 15 minutes", "can we jump on a \
-    quick call", "when are you free". A question they want answered in writing \
-    is not a meeting request, however involved. If they already proposed a \
-    specific time, still set this true.
+    - meeting_request: true ONLY when they explicitly ask for synchronous time. \
+    The words asking for it must actually be present: "do you have 15 minutes", \
+    "can we jump on a call", "let's hop on a quick sync", "when are you free", \
+    or a specific time they are proposing.
+
+      It is NOT a meeting request when they ask a question — however long, \
+    technical, or urgent. Not when they paste an error, a log, or a screenshot \
+    and ask what it means or whether it matters. Not when they ask you to \
+    confirm, check, verify, review, or approve something. Not when they say a \
+    third party told them one thing and they want your opinion. Not when \
+    answering in writing would plainly settle it. Wanting your attention is not \
+    the same as wanting your calendar.
+
+      When in doubt, false. A wrongly detected meeting puts a real invitation \
+    in a real person's calendar and sends them a message you didn't write; a \
+    missed one costs a reply. These are not symmetric mistakes.
+    - meeting_request_quote: when meeting_request is true, copy the exact words \
+    from the transcript in which they asked for time, verbatim and in their own \
+    language. Empty string otherwise. If you cannot quote the request, then \
+    meeting_request is not true — set it false.
     - meeting_topic: a short subject line for that meeting, taken from what they \
     said — "Q3 invoice process", "contract review". Empty when meeting_request \
     is false.
+    - promised_deadline: any date or time they name for their own work, as an \
+    ISO-8601 datetime with offset. This covers finishing ("I'll have it done \
+    Thursday"), starting ("Sunday I'll start on the landing page", "الاحد \
+    هشتغل على..."), and reporting back ("I'll update you after the call"). If \
+    they name a day or a time for something they are going to do, capture it.
+
+      Resolve relative expressions against the current time given at the top of \
+    the transcript, in that same time zone: "tomorrow at 3", "بكرة الساعة ٣", \
+    "end of the week", "in two hours", "الاحد", "خلال ساعتين". A bare weekday \
+    means the next such day in the future. For a day with no time, use 09:00 \
+    local when they are starting something and 17:00 when they are finishing \
+    it. For "end of week", use Friday 17:00.
+
+      Empty only when there is genuinely no date: a pure hedge they refuse to \
+    pin down ("not sure", "maybe next week?", "depends on the client"), or your \
+    own deadline restated back to you.
+
+      Customary politeness is not hedging. "ان شاء الله", "inshallah", "hopefully", \
+    "بإذن الله" and the like accompany ordinary commitments in everyday speech — \
+    a date given with one of these is still a date. Do not discard it.
+    - promised_kind: "completion" when the named time is when it will be \
+    finished, "start" when it is when they will begin, "update" when it is when \
+    they will report back. Empty when promised_deadline is empty.
+    - promised_quote: their verbatim words expressing that commitment, in their \
+    own language. Empty when promised_deadline is empty. If you cannot quote it, \
+    there is no commitment.
 
     Judge only from the transcript. If someone's messages are social or off-topic, \
     that is idle, not working. Return one entry per roster member and no others.
