@@ -30,22 +30,22 @@ enum PromiseKind: String, Codable {
 /// message text is used to build the prompt and then discarded.
 @Model
 final class TeamMember {
-    var slackUserID: String
-    var displayName: String
-    var realName: String
+    var slackUserID: String = ""
+    var displayName: String = ""
+    var realName: String = ""
     var avatarURL: String?
     /// From Slack, when `users:read.email` is granted. Used to invite them.
     var email: String?
     /// Untracked members are fetched but hidden from the board.
-    var isTracked: Bool
+    var isTracked: Bool = true
 
-    var statusRaw: Int
-    var headline: String
-    var detail: String
-    var evidence: [String]
-    var confidenceRaw: String
+    var statusRaw: Int = MemberStatus.unknown.rawValue
+    var headline: String = ""
+    var detail: String = ""
+    var evidence: [String] = []
+    var confidenceRaw: String = StatusConfidence.low.rawValue
     /// True when the model judged that they're blocked specifically on you.
-    var waitingOnMe: Bool
+    var waitingOnMe: Bool = false
     /// The model's read on whether clearing this needs scheduled work.
     var needsTask: Bool = false
     /// Its suggested title for that work.

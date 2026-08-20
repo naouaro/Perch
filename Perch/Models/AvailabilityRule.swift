@@ -10,11 +10,11 @@ import SwiftData
 @Model
 final class AvailabilityRule {
     /// `Calendar` weekday numbering: 1 = Sunday … 7 = Saturday.
-    var weekday: Int
-    var startMinutes: Int
-    var endMinutes: Int
-    var isEnabled: Bool
-    var createdAt: Date
+    var weekday: Int = 2
+    var startMinutes: Int = 9 * 60
+    var endMinutes: Int = 17 * 60
+    var isEnabled: Bool = true
+    var createdAt: Date = Date.now
 
     init(
         weekday: Int,

@@ -9,12 +9,32 @@ struct PerchApp: App {
     /// across Mac / iPad / iPhone later, build the `ModelConfiguration` with
     /// `cloudKitDatabase: .automatic` and add the iCloud + CloudKit capability
     /// in the target's Signing & Capabilities.
+    /// Settings toggle. Only takes effect when the build also carries the
+    /// iCloud → CloudKit capability (Signing & Capabilities, your own team) —
+    /// the public repo ships team-free, so cloners stay local unless they add
+    /// it. See README → "Sync between your devices".
+    static let iCloudSyncKey = "iCloudSyncEnabled"
+
     let sharedModelContainer: ModelContainer = {
         let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self])
+
+        // Opted in: try CloudKit first. Any failure (no capability, no iCloud
+        // account, no network entitlement) falls through to local rather than
+        // taking the app down — sync is an upgrade, never a requirement.
+        if UserDefaults.standard.bool(forKey: Self.iCloudSyncKey) {
+            let cloud = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: false,
+                cloudKitDatabase: .automatic
+            )
+            if let container = try? ModelContainer(for: schema, configurations: [cloud]) {
+                return container
+            }
+        }
+
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false
-            // , cloudKitDatabase: .automatic   // <-- flip this on to enable iCloud sync
         )
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

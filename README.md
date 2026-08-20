@@ -22,20 +22,21 @@ Real screenshots contain colleagues' names and message content — see PRIVACY b
 ## Install
 
 **Just want to use it** — download `Perch.dmg` from the
-[latest release](https://github.com/REPLACE_GITHUB_USER/Perch/releases/latest),
+[latest release](https://github.com/naouaro/Perch/releases/latest),
 drag Perch to Applications, open it. A 5-minute setup wizard does the rest —
-no code, no config files.
+no code, no config files. *(First release is being prepared — until it lands,
+the build-from-source path below works today.)*
 
-**Homebrew:**
+**Homebrew** *(available once the first release ships)*:
 
 ```sh
-brew install --cask REPLACE_GITHUB_USER/tap/perch
+brew install --cask naouaro/tap/perch
 ```
 
 **Want to hack on it** — you need Xcode, nothing else:
 
 ```sh
-git clone https://github.com/REPLACE_GITHUB_USER/Perch.git
+git clone https://github.com/naouaro/Perch.git
 cd Perch
 ./scripts/dev-build.sh     # builds and launches; no signing setup needed
 ```
@@ -43,6 +44,11 @@ cd Perch
 The wizard walks through connecting Claude (it auto-detects Claude Code) and
 creating your Slack app. Google Calendar and SQL Server are optional and can be
 added later from settings.
+
+**iPhone / iPad:** open the project in Xcode, select your device, ⌘R. The
+mobile build carries Tasks and the Team board (analysis needs the API-key
+mode there); see *Sync between your devices* below to share one store across
+your Mac and phone.
 
 ---
 
@@ -278,6 +284,28 @@ Creates `dbo.TeamMemberCurrent` (upserted via `MERGE`) and
 `dbo.TeamStatusHistory` (append-only, for trends). The driver manager is loaded
 at runtime with `dlopen` rather than linked, so the shared iOS target still
 builds.
+
+### 6. Optional: sync between your devices
+
+Perch is local-first: each device has its own store, and a fresh iPhone
+install starts empty. To share one store across your Mac, iPhone, and iPad,
+turn on **Settings ▸ Devices ▸ Sync with iCloud** — and give the build the
+capability that makes it real:
+
+1. In Xcode: target **Perch** ▸ **Signing & Capabilities** ▸ set your Team ▸
+   **+ Capability** ▸ **iCloud** ▸ tick **CloudKit** (Xcode creates the
+   container from your bundle ID).
+2. Build to each device with that capability, flip the toggle, relaunch.
+
+What syncs: tasks, projects, team statuses, availability, bookings — through
+your **private iCloud database**, end-to-end under your Apple ID; nothing
+passes through anyone else's servers. What deliberately doesn't: Slack tokens,
+API keys, and passwords stay in each device's Keychain, so connect Slack once
+per device (two pastes).
+
+Without the capability the toggle is inert and Perch simply stays local —
+sync is an upgrade, never a requirement. (Real-device iCloud needs a paid
+Apple Developer account; the free tier works in the simulator.)
 
 ---
 

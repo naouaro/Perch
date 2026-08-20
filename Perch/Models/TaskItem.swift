@@ -1,18 +1,21 @@
 import Foundation
 import SwiftData
 
+// Every stored attribute in every model carries a default value: CloudKit
+// sync (optional, see PerchApp) requires attributes to be optional or
+// defaulted so records can materialise in any order on another device.
 @Model
 final class TaskItem {
-    var title: String
+    var title: String = ""
     var notes: String = ""
-    var isDone: Bool
-    var createdAt: Date
+    var isDone: Bool = false
+    var createdAt: Date = Date.now
     var dueDate: Date?
     /// Stored raw value for `Priority`. SwiftData persists the primitive; the
     /// `priority` computed property gives a typed view of it.
-    var priorityRaw: Int
+    var priorityRaw: Int = Priority.normal.rawValue
     /// Manual ordering index for drag-to-reorder.
-    var sortIndex: Double
+    var sortIndex: Double = 0
 
     /// The project this task belongs to (nil = no project / "All Tasks").
     var project: Project?
@@ -41,7 +44,7 @@ final class TaskItem {
     var autoCreated: Bool = false
 
     /// When true and a `dueDate` is set, a local notification is scheduled.
-    var hasReminder: Bool
+    var hasReminder: Bool = false
     /// Identifier of the scheduled `UNNotificationRequest`, so it can be updated
     /// or cancelled later. `nil` until a reminder is first scheduled.
     var reminderID: String?

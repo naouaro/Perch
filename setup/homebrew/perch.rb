@@ -18,10 +18,10 @@ cask "perch" do
   version "0.1.0"
   sha256 "REPLACE_WITH_SHA256_OF_DMG"
 
-  url "https://github.com/REPLACE_GITHUB_USER/Perch/releases/download/v#{version}/Perch.dmg"
+  url "https://github.com/naouaro/Perch/releases/download/v#{version}/Perch.dmg"
   name "Perch"
   desc "Floating panel that reads your Slack and tells you who's waiting on you"
-  homepage "https://github.com/REPLACE_GITHUB_USER/Perch"
+  homepage "https://github.com/naouaro/Perch"
 
   depends_on macos: ">= :sonoma"
 

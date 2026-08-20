@@ -13,17 +13,17 @@ import SwiftData
 @Model
 final class GoogleAccount {
     /// Google's stable subject identifier for the user.
-    var subject: String
-    var email: String
-    var displayName: String
+    var subject: String = ""
+    var email: String = ""
+    var displayName: String = ""
     /// Keychain lookup key for the refresh token.
-    var tokenKey: String
-    var isEnabled: Bool
+    var tokenKey: String = ""
+    var isEnabled: Bool = true
     /// Calendar to write to. "primary" unless the user picks another.
-    var calendarID: String
+    var calendarID: String = "primary"
     var lastSyncedAt: Date?
     var lastError: String?
-    var createdAt: Date
+    var createdAt: Date = Date.now
 
     init(
         subject: String,

@@ -16,12 +16,12 @@ final class MeetingBooking {
         case failed
     }
 
-    var requesterSlackUserID: String
-    var requesterName: String
+    var requesterSlackUserID: String = ""
+    var requesterName: String = ""
     var requesterEmail: String?
-    var workspaceName: String
-    var topic: String
-    var outcomeRaw: String
+    var workspaceName: String = ""
+    var topic: String = ""
+    var outcomeRaw: String = Outcome.failed.rawValue
 
     var start: Date?
     var end: Date?
@@ -31,7 +31,7 @@ final class MeetingBooking {
     var messageSent: String?
     var failureReason: String?
 
-    var createdAt: Date
+    var createdAt: Date = Date.now
     var seenAt: Date?
 
     init(

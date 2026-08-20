@@ -15,6 +15,7 @@ struct SlackAccountsView: View {
 
     @AppStorage(AnthropicAuthMode.defaultsKey) private var authMode = AnthropicAuthMode.apiKey
     @AppStorage(TeamAnalyzer.saveTranscriptsKey) private var saveTranscripts = false
+    @AppStorage(PerchApp.iCloudSyncKey) private var iCloudSync = false
     @AppStorage(TeamView.doneMessageKey) private var doneMessage = TeamView.defaultDoneMessage
     @AppStorage(TeamView.checkInMessageKey) private var checkInMessage = TeamView.defaultCheckInMessage
     @AppStorage(TeamView.etaMessageKey) private var etaMessage = TeamView.defaultEtaMessage
@@ -58,6 +59,7 @@ struct SlackAccountsView: View {
                 anthropicSection
                 if !accounts.isEmpty { workspacesSection }
                 connectSection
+                syncSection
                 watchSection
                 quickActionsSection
                 diagnosticsSection
@@ -194,6 +196,18 @@ struct SlackAccountsView: View {
         }
         if let apiKeyError {
             Text(apiKeyError).font(.caption).foregroundStyle(.red)
+        }
+    }
+
+    // MARK: - Sync
+
+    private var syncSection: some View {
+        Section {
+            Toggle("Sync with iCloud", isOn: $iCloudSync)
+        } header: {
+            Text("Devices")
+        } footer: {
+            Text("Syncs tasks, projects, and team statuses across your Mac, iPhone, and iPad through your private iCloud — nothing goes through anyone else's servers. Requires a build with the iCloud → CloudKit capability (Xcode ▸ Signing & Capabilities); without it, Perch simply stays local. Tokens and keys never sync — reconnect Slack on each device. Takes effect next launch.")
         }
     }
 

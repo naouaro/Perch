@@ -35,18 +35,18 @@ enum SlackChannelScope: Int, Codable, CaseIterable, Identifiable {
 @Model
 final class SlackAccount {
     /// Slack's team ID (`T…`). Used to recognize a re-connected workspace.
-    var teamID: String
-    var teamName: String
+    var teamID: String = ""
+    var teamName: String = ""
     /// The user the token belongs to — the "you" in "waiting on you".
-    var authedUserID: String
-    var authedUserName: String
+    var authedUserID: String = ""
+    var authedUserName: String = ""
     /// Keychain lookup key for this account's token.
-    var tokenKey: String
-    var isEnabled: Bool
-    var scopeRaw: Int
+    var tokenKey: String = ""
+    var isEnabled: Bool = true
+    var scopeRaw: Int = SlackChannelScope.directAndPrivate.rawValue
     var lastSyncedAt: Date?
     var lastSyncError: String?
-    var createdAt: Date
+    var createdAt: Date = Date.now
 
     /// Teammates seen in this workspace. Removing the account removes them.
     @Relationship(deleteRule: .cascade, inverse: \TeamMember.account)
