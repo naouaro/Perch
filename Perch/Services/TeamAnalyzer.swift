@@ -458,7 +458,7 @@ final class TeamAnalyzer: ObservableObject {
     #if os(macOS)
     /// Mirrors the freshly written statuses for one workspace to SQL Server.
     private func pushToSQLServer(account: SlackAccount) async throws {
-        let rows = account.members.map { member in
+        let rows = account.allMembers.map { member in
             SQLServerStore.Row(
                 slackUserID: member.slackUserID,
                 displayName: member.displayName,
@@ -802,7 +802,7 @@ final class TeamAnalyzer: ObservableObject {
         }
 
         var existing = Dictionary(
-            account.members.map { ($0.slackUserID, $0) },
+            account.allMembers.map { ($0.slackUserID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         let rosterIDs = Set(roster.map(\.id))
@@ -878,7 +878,7 @@ final class TeamAnalyzer: ObservableObject {
         // Meeting requests are handled after the verdicts land, so the booker
         // sees the same state the board shows.
         if MeetingBooker.autoBooks {
-            pendingMeetingRequests.append(contentsOf: account.members
+            pendingMeetingRequests.append(contentsOf: account.allMembers
                 // Only act autonomously on claims the model itself rates
                 // high-confidence AND that survived quote verification.
                 // Anything weaker surfaces as a Schedule button instead.
@@ -892,7 +892,7 @@ final class TeamAnalyzer: ObservableObject {
         // On an incremental pass their conversation simply didn't move, and
         // their existing status is still the best information we have.
         if staleOthers {
-            for member in account.members where !rosterIDs.contains(member.slackUserID) {
+            for member in account.allMembers where !rosterIDs.contains(member.slackUserID) {
                 markStale(member, lookbackDays: lookbackDays)
             }
         }
@@ -910,7 +910,7 @@ final class TeamAnalyzer: ObservableObject {
         )
         var nextIndex = (open.map(\.sortIndex).max() ?? 0) + 1
 
-        for member in account.members
+        for member in account.allMembers
         where member.waitingOnMe
             && member.needsTask
             && !member.suggestedTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -934,7 +934,7 @@ final class TeamAnalyzer: ObservableObject {
     }
 
     private func markEveryoneStale(in account: SlackAccount, lookbackDays: Int) {
-        for member in account.members { markStale(member, lookbackDays: lookbackDays) }
+        for member in account.allMembers { markStale(member, lookbackDays: lookbackDays) }
     }
 
     private func markStale(_ member: TeamMember, lookbackDays: Int) {

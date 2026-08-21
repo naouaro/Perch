@@ -13,8 +13,10 @@ final class Project {
 
     /// Tasks belonging to this project. Deleting a project detaches its tasks
     /// (they fall back to "All Tasks") rather than deleting them.
+    /// Optional because CloudKit requires every relationship to be optional;
+    /// read through `allTasks` for the non-optional view.
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.project)
-    var tasks: [TaskItem] = []
+    var tasks: [TaskItem]? = []
 
     init(
         name: String,
@@ -32,5 +34,7 @@ final class Project {
 
     var color: Color { ProjectPalette.color(at: colorIndex) }
 
-    var activeCount: Int { tasks.lazy.filter { !$0.isDone }.count }
+    var allTasks: [TaskItem] { tasks ?? [] }
+
+    var activeCount: Int { allTasks.lazy.filter { !$0.isDone }.count }
 }

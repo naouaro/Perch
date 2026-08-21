@@ -36,9 +36,13 @@ struct PerchApp: App {
             }
         }
 
+        // Explicitly `.none`: with the iCloud entitlement present, the default
+        // would auto-detect CloudKit and re-run its schema rules — which is
+        // exactly what this fallback must survive.
         let configuration = ModelConfiguration(
             schema: schema,
-            isStoredInMemoryOnly: false
+            isStoredInMemoryOnly: false,
+            cloudKitDatabase: .none
         )
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

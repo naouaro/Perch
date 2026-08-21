@@ -49,8 +49,10 @@ final class SlackAccount {
     var createdAt: Date = Date.now
 
     /// Teammates seen in this workspace. Removing the account removes them.
+    /// Optional because CloudKit requires every relationship to be optional;
+    /// read through `allMembers` for the non-optional view.
     @Relationship(deleteRule: .cascade, inverse: \TeamMember.account)
-    var members: [TeamMember] = []
+    var members: [TeamMember]? = []
 
     init(
         teamID: String,
@@ -77,9 +79,11 @@ final class SlackAccount {
         set { scopeRaw = newValue.rawValue }
     }
 
+    var allMembers: [TeamMember] { members ?? [] }
+
     /// Members with a status worth showing, most actionable first.
     var sortedMembers: [TeamMember] {
-        members.sorted {
+        allMembers.sorted {
             $0.statusRaw != $1.statusRaw
                 ? $0.statusRaw < $1.statusRaw
                 : $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
