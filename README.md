@@ -285,27 +285,30 @@ Creates `dbo.TeamMemberCurrent` (upserted via `MERGE`) and
 at runtime with `dlopen` rather than linked, so the shared iOS target still
 builds.
 
-### 6. Optional: sync between your devices
+### 6. Sync between your devices
 
-Perch is local-first: each device has its own store, and a fresh iPhone
-install starts empty. To share one store across your Mac, iPhone, and iPad,
-turn on **Settings ▸ Devices ▸ Sync with iCloud** — and give the build the
-capability that makes it real:
+Sync is **on by default** for builds that carry the iCloud → CloudKit
+capability — the project ships with it wired, and the container ID tracks the
+bundle identifier (`iCloud.$(CFBundleIdentifier)`), so signed builds sync out
+of the box:
 
-1. In Xcode: target **Perch** ▸ **Signing & Capabilities** ▸ set your Team ▸
-   **+ Capability** ▸ **iCloud** ▸ tick **CloudKit** (Xcode creates the
-   container from your bundle ID).
-2. Build to each device with that capability, flip the toggle, relaunch.
+- **Building it yourself?** In Xcode, set **Signing & Capabilities ▸ Team**
+  to your own team and change the bundle identifier to something of yours —
+  Xcode registers your container automatically on first build. Build to each
+  device, done. (Real-device iCloud needs a paid Apple Developer account;
+  without one, or with `dev-build.sh`'s ad-hoc fallback, Perch simply stays
+  local.)
+- **Installed the DMG?** The notarized download doesn't carry the iCloud
+  entitlement yet (Developer ID + CloudKit needs an extra provisioning step),
+  so it stays local for now.
 
 What syncs: tasks, projects, team statuses, availability, bookings — through
 your **private iCloud database**, end-to-end under your Apple ID; nothing
 passes through anyone else's servers. What deliberately doesn't: Slack tokens,
 API keys, and passwords stay in each device's Keychain, so connect Slack once
-per device (two pastes).
-
-Without the capability the toggle is inert and Perch simply stays local —
-sync is an upgrade, never a requirement. (Real-device iCloud needs a paid
-Apple Developer account; the free tier works in the simulator.)
+per device (two pastes). Changes land when the app is opened or comes to the
+foreground. The toggle lives in **Settings ▸ Devices**; any CloudKit failure
+falls back to local storage — sync is an upgrade, never a requirement.
 
 ---
 

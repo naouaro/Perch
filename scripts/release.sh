@@ -59,11 +59,16 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
 echo "▸ Archiving…"
+# CODE_SIGN_ENTITLEMENTS is stripped: the public build ships without the
+# iCloud entitlement, because Developer ID + CloudKit needs a Developer ID
+# provisioning profile (not set up yet — dev/Xcode builds sync, the DMG
+# doesn't). Remove the override once that profile exists.
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' \
   -archivePath "$BUILD_DIR/Perch.xcarchive" \
   CODE_SIGN_IDENTITY="$IDENTITY" \
   CODE_SIGN_STYLE=Manual \
+  CODE_SIGN_ENTITLEMENTS= \
   OTHER_CODE_SIGN_FLAGS="--timestamp --options=runtime" \
   archive | grep -E "error:|ARCHIVE" || true
 

@@ -3,25 +3,29 @@ import SwiftData
 
 @main
 struct PerchApp: App {
-    /// Shared SwiftData store.
+    /// Shared SwiftData store, synced through the user's private iCloud when
+    /// possible and local-only otherwise.
     ///
-    /// Right now this is **local, on-device** storage. To turn on iCloud sync
-    /// across Mac / iPad / iPhone later, build the `ModelConfiguration` with
-    /// `cloudKitDatabase: .automatic` and add the iCloud + CloudKit capability
-    /// in the target's Signing & Capabilities.
-    /// Settings toggle. Only takes effect when the build also carries the
-    /// iCloud → CloudKit capability (Signing & Capabilities, your own team) —
-    /// the public repo ships team-free, so cloners stay local unless they add
-    /// it. See README → "Sync between your devices".
+    /// The project carries the iCloud → CloudKit capability wired to
+    /// `iCloud.$(CFBundleIdentifier)`, so any properly signed build syncs out
+    /// of the box. Settings ▸ Devices toggle, on by default; turning it off
+    /// (or any CloudKit failure — signed out of iCloud, a build without the
+    /// entitlement) falls back to local storage rather than taking the app
+    /// down. See README → "Sync between your devices".
     static let iCloudSyncKey = "iCloudSyncEnabled"
+
+    /// On unless the user explicitly switched it off.
+    static var iCloudSyncEnabled: Bool {
+        UserDefaults.standard.object(forKey: iCloudSyncKey) as? Bool ?? true
+    }
 
     let sharedModelContainer: ModelContainer = {
         let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self])
 
-        // Opted in: try CloudKit first. Any failure (no capability, no iCloud
-        // account, no network entitlement) falls through to local rather than
-        // taking the app down — sync is an upgrade, never a requirement.
-        if UserDefaults.standard.bool(forKey: Self.iCloudSyncKey) {
+        // Try CloudKit first. Any failure (no capability, no iCloud account,
+        // no network entitlement) falls through to local rather than taking
+        // the app down — sync is an upgrade, never a requirement.
+        if Self.iCloudSyncEnabled {
             let cloud = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: false,
