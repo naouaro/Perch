@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with Xcode's generated Info.plist (GENERATE_INFOPLIST_FILE
+	     stays on). Only keys with no INFOPLIST_KEY_* build setting live here.
+	     remote-notification lets silent CloudKit pushes wake the app so the
+	     board is already fresh when you open it. iOS-only; macOS ignores it. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+</dict>
+</plist>

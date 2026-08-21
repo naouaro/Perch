@@ -204,6 +204,21 @@ struct SlackAccountsView: View {
     private var syncSection: some View {
         Section {
             Toggle("Sync with iCloud", isOn: $iCloudSync)
+            if PerchApp.syncActive {
+                Label("iCloud sync is active on this device", systemImage: "checkmark.icloud")
+                    .foregroundStyle(.green)
+            } else if let reason = PerchApp.syncStartupError {
+                Label {
+                    Text("Running locally — iCloud said: \(reason) Check that this device is signed into the same iCloud account as your others (Settings ▸ Apple ID) and that Perch is allowed under iCloud ▸ Saved to iCloud, then relaunch.")
+                } icon: {
+                    Image(systemName: "exclamationmark.icloud")
+                }
+                .foregroundStyle(.orange)
+                .font(.caption)
+            } else if iCloudSync {
+                Label("Sync starts on next launch", systemImage: "icloud")
+                    .foregroundStyle(.secondary)
+            }
         } header: {
             Text("Devices")
         } footer: {

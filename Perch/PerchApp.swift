@@ -19,6 +19,12 @@ struct PerchApp: App {
         UserDefaults.standard.object(forKey: iCloudSyncKey) as? Bool ?? true
     }
 
+    /// Whether the store actually came up CloudKit-backed this launch, and if
+    /// not, why — so Settings ▸ Devices can say "syncing" or name the real
+    /// problem instead of failing silently.
+    static private(set) var syncActive = false
+    static private(set) var syncStartupError: String?
+
     let sharedModelContainer: ModelContainer = {
         let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self])
 
@@ -31,8 +37,13 @@ struct PerchApp: App {
                 isStoredInMemoryOnly: false,
                 cloudKitDatabase: .automatic
             )
-            if let container = try? ModelContainer(for: schema, configurations: [cloud]) {
+            do {
+                let container = try ModelContainer(for: schema, configurations: [cloud])
+                Self.syncActive = true
                 return container
+            } catch {
+                Self.syncStartupError = error.localizedDescription
+                print("Perch: iCloud sync unavailable, running locally — \(error)")
             }
         }
 

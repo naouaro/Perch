@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Private-database CloudKit sync for the SwiftData store. The container
+	     ID tracks the bundle identifier, so forks that change the bundle ID
+	     get their own container automatically — no editing needed here. -->
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.$(CFBundleIdentifier)</string>
+	</array>
+	<!-- Silent CloudKit pushes: changes from other devices arrive live
+	     instead of only at launch. (iOS spells this key without the
+	     com.apple.developer prefix.) -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>
