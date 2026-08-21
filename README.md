@@ -23,11 +23,11 @@ Real screenshots contain colleagues' names and message content — see PRIVACY b
 
 **Just want to use it** — download `Perch.dmg` from the
 [latest release](https://github.com/naouaro/Perch/releases/latest),
-drag Perch to Applications, open it. A 5-minute setup wizard does the rest —
-no code, no config files. *(First release is being prepared — until it lands,
-the build-from-source path below works today.)*
+drag Perch to Applications, open it. Signed and notarized — it opens with a
+double-click. A 5-minute setup wizard does the rest — no code, no config
+files.
 
-**Homebrew** *(available once the first release ships)*:
+**Homebrew**:
 
 ```sh
 brew install --cask naouaro/tap/perch
