@@ -35,6 +35,12 @@ final class WhatsAppBaileysClient: ObservableObject {
     @Published private(set) var qrString: String?
     @Published private(set) var knownChatCount = 0
 
+    /// A genuinely new inbound WhatsApp message, forwarded from the sidecar's
+    /// `new-message` event. WhatsAppWatcher subscribes to drive notifications
+    /// and re-analysis — the mirror of SlackWatcher reacting to new Slack DMs.
+    struct Incoming { let jid: String; let name: String; let text: String; let isGroup: Bool }
+    let incoming = PassthroughSubject<Incoming, Never>()
+
     private var process: Process?
     private var stdinHandle: FileHandle?
     private var lineBuffer = Data()
@@ -297,6 +303,15 @@ final class WhatsAppBaileysClient: ObservableObject {
             qrString = nil
         case "store-updated":
             if let count = data as? Int { knownChatCount = count }
+        case "new-message":
+            if let dict = data as? [String: Any], let jid = dict["jid"] as? String {
+                incoming.send(Incoming(
+                    jid: jid,
+                    name: dict["name"] as? String ?? jid,
+                    text: dict["text"] as? String ?? "",
+                    isGroup: dict["isGroup"] as? Bool ?? false
+                ))
+            }
         default:
             break
         }

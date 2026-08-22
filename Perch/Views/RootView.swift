@@ -25,6 +25,11 @@ struct RootView: View {
                     SampleData.seedIfEmpty(context)
                     didSeedSampleData = true
                 }
+                #if os(macOS)
+                // Bring the WhatsApp bridge up if linked, so it keeps syncing
+                // and notifies on new messages even when the tab isn't open.
+                WhatsAppWatcher.shared.start(context: context)
+                #endif
             }
     }
 

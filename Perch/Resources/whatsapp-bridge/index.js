@@ -163,7 +163,10 @@ async function connect() {
     // We render the QR ourselves inside Perch, not in a terminal.
     printQRInTerminal: false,
     markOnlineOnConnect: false, // don't steal notifications from the phone
-    syncFullHistory: false, // recent history is enough and far faster
+    syncFullHistory: true, // pull the recent history of every chat on link,
+                           // not just a handful — WhatsApp still caps how far
+                           // back a linked device may see, but this is the
+                           // difference between a few chats and all active ones
   })
 
   sock.ev.on('creds.update', saveCreds)
@@ -223,6 +226,20 @@ async function connect() {
   sock.ev.on('messages.upsert', ({ messages: incoming, type }) => {
     for (const m of incoming) {
       recordMessage(m, { markUnread: type === 'notify' })
+      // A genuinely new inbound message (not history, not our own) — tell
+      // Perch so it can notify and re-analyse, the way the Slack watcher does.
+      if (type === 'notify' && !m.key?.fromMe && m.key?.remoteJid !== 'status@broadcast') {
+        const jid = m.key.remoteJid
+        const text = textOf(m)
+        if (text) {
+          emit('new-message', {
+            jid,
+            name: chats.get(jid)?.name || m.pushName || jid.split('@')[0],
+            text,
+            isGroup: jidIsGroup(jid),
+          })
+        }
+      }
     }
     emit('store-updated', chats.size)
   })
