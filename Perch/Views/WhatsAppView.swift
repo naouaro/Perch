@@ -67,7 +67,7 @@ struct WhatsAppView: View {
             #else
             if threads.isEmpty {
                 Section {
-                    Text("Run “Read unread” on your Mac — results sync here, and every row can draft a reply straight into WhatsApp on this phone.")
+                    Text("Run “Sync all conversations” on your Mac — results sync here, and every row can draft a reply straight into WhatsApp on this phone.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -103,13 +103,13 @@ struct WhatsAppView: View {
                 HStack {
                     Button {
                         Task {
-                            await analyzer.analyzeUnread(context: context)
+                            await analyzer.syncAll(context: context)
                             refreshRecent()
                         }
                     } label: {
                         Label(
-                            analyzer.isRunning ? analyzer.progressNote : "Read unread",
-                            systemImage: "text.magnifyingglass"
+                            analyzer.isRunning ? analyzer.progressNote : "Sync all conversations",
+                            systemImage: "arrow.triangle.2.circlepath"
                         )
                     }
                     .disabled(analyzer.isRunning)
@@ -121,11 +121,6 @@ struct WhatsAppView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
-                if analyzer.skippedChats > 0 {
-                    Text("\(analyzer.skippedChats) more unread chats beyond this run's budget — run again to continue.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 if let error = analyzer.lastError {
                     Text(error).font(.caption).foregroundStyle(.red)

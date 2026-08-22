@@ -16,12 +16,10 @@ final class WhatsAppAnalyzer: ObservableObject {
     @Published var lastCostUSD: Double?
     @Published var lastRunAt: Date?
 
-    /// Budgets. Unread chats beyond the cap wait for the next run; the UI
-    /// says so rather than silently truncating.
-    static let maxChats = 20
+    /// Chats per Claude call, and messages fed per chat. Every conversation is
+    /// processed — large lists just take several calls.
+    static let batchSize = 15
     static let maxMessagesPerChat = 20
-
-    @Published var skippedChats = 0
 
     /// WhatsApp has one source now: the Baileys bridge, which runs only on the
     /// Mac. True when it's linked and connected.
@@ -33,16 +31,38 @@ final class WhatsAppAnalyzer: ObservableObject {
         #endif
     }
 
-    func analyzeUnread(context: ModelContext) async {
-        guard !isRunning else { return }
+    /// Analyse **every** conversation the bridge knows about, not just unread
+    /// ones — so the board mirrors your whole WhatsApp, the way the Slack Team
+    /// pillar shows everyone you DM with. The manual "Sync all conversations"
+    /// action.
+    func syncAll(context: ModelContext) async {
         guard Self.isReady else {
             lastError = "Link WhatsApp first (WhatsApp tab ▸ Link WhatsApp)."
             return
         }
+        let all = (try? await fetchChats(limit: 1000)) ?? []
+        guard !all.isEmpty else {
+            lastError = "No conversations yet — the WhatsApp bridge is still syncing."
+            return
+        }
+        await runAnalysis(all, context: context)
+    }
 
+    /// Only the chats with unread messages — cheap, for the background watcher
+    /// to keep the board fresh as messages arrive without re-reading everyone.
+    func analyzeUnread(context: ModelContext) async {
+        guard Self.isReady else { return }
+        let unread = ((try? await fetchChats(limit: 1000)) ?? []).filter { $0.unreadCount > 0 }
+        guard !unread.isEmpty else { return }
+        await runAnalysis(unread, context: context)
+    }
+
+    /// Shared core: batch the given chats into Claude calls, apply each result,
+    /// surface progress and running cost.
+    private func runAnalysis(_ chats: [WAChat], context: ModelContext) async {
+        guard !isRunning else { return }
         isRunning = true
         lastError = nil
-        skippedChats = 0
         defer { isRunning = false; progressNote = "" }
 
         let engine: TeamStatusEngine
@@ -53,39 +73,31 @@ final class WhatsAppAnalyzer: ObservableObject {
             return
         }
 
+        var totalCost = 0.0
+        var done = 0
         do {
-            progressNote = "Reading unread chats…"
-            let all = try await fetchChats(limit: 200)
-            let unread = all.filter { $0.unreadCount > 0 }
-            guard !unread.isEmpty else {
-                lastError = nil
-                lastRunAt = .now
-                progressNote = ""
-                return
-            }
-            let batch = Array(unread.prefix(Self.maxChats))
-            skippedChats = unread.count - batch.count
+            for start in stride(from: 0, to: chats.count, by: Self.batchSize) {
+                let batch = Array(chats[start..<min(start + Self.batchSize, chats.count)])
 
-            var transcript = "The current date/time is \(Date.now.formatted(date: .complete, time: .shortened)).\n"
-            for chat in batch {
-                let messages = try await fetchMessages(
-                    chat: chat,
-                    limit: Self.maxMessagesPerChat
-                )
-                transcript += "\n=== CHAT id: \(chat.jid) | name: \(chat.name) | "
-                transcript += "\(chat.isGroup ? "group" : "direct") | unread: \(chat.unreadCount) ===\n"
-                for message in messages {
-                    let stamp = message.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
-                    let who = message.fromMe ? "(you)" : (message.senderName ?? chat.name)
-                    transcript += "[\(stamp)] \(who): \(message.text)\n"
+                var transcript = "The current date/time is \(Date.now.formatted(date: .complete, time: .shortened)).\n"
+                for chat in batch {
+                    let messages = try await fetchMessages(chat: chat, limit: Self.maxMessagesPerChat)
+                    transcript += "\n=== CHAT id: \(chat.jid) | name: \(chat.name) | "
+                    transcript += "\(chat.isGroup ? "group" : "direct") | unread: \(chat.unreadCount) ===\n"
+                    for message in messages {
+                        let stamp = message.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+                        let who = message.fromMe ? "(you)" : (message.senderName ?? chat.name)
+                        transcript += "[\(stamp)] \(who): \(message.text)\n"
+                    }
                 }
+
+                progressNote = "Analyzing \(done + 1)–\(done + batch.count) of \(chats.count)…"
+                let result = try await engine.analyze(system: Self.systemPrompt, transcript: transcript)
+                totalCost += result.costUSD ?? 0
+                apply(result.report, chats: batch, context: context)
+                done += batch.count
+                lastCostUSD = totalCost
             }
-
-            progressNote = "Analyzing \(batch.count) chat\(batch.count == 1 ? "" : "s")…"
-            let result = try await engine.analyze(system: Self.systemPrompt, transcript: transcript)
-            lastCostUSD = result.costUSD
-
-            apply(result.report, chats: batch, context: context)
             lastRunAt = .now
         } catch {
             lastError = error.localizedDescription
@@ -147,7 +159,7 @@ final class WhatsAppAnalyzer: ObservableObject {
     /// chats. Same output contract; the booking machinery is deliberately
     /// disarmed (WhatsApp v1 never books meetings, so those fields stay empty).
     static let systemPrompt = """
-    You are an assistant that reads a manager's unread WhatsApp conversations and reports, per chat, what is left unfinished. Conversations are in Arabic, English, or a mix; judge meaning, not language.
+    You are an assistant that reads a manager's WhatsApp conversations and reports, per chat, what is left unfinished. Conversations are in Arabic, English, or a mix; judge meaning, not language.
 
     You will receive several chats, each introduced by a header line:
     === CHAT id: <id> | name: <name> | direct-or-group | unread: <n> ===

@@ -138,7 +138,7 @@ struct WhatsAppLinkView: View {
                 .font(.system(size: 48))
                 .foregroundStyle(.green)
             Text("WhatsApp is linked.").font(.headline)
-            Text("Perch is syncing your recent chats. Open the WhatsApp tab and press “Read unread.”")
+            Text("Perch is syncing your chats. Open the WhatsApp tab and press “Sync all conversations.”")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
