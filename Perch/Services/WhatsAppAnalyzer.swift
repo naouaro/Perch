@@ -15,6 +15,7 @@ final class WhatsAppAnalyzer: ObservableObject {
     @Published var lastError: String?
     @Published var lastCostUSD: Double?
     @Published var lastRunAt: Date?
+    @Published var tasksCreated = 0
 
     /// Chats per Claude call, and messages fed per chat. Every conversation is
     /// processed — large lists just take several calls.
@@ -63,6 +64,7 @@ final class WhatsAppAnalyzer: ObservableObject {
         guard !isRunning else { return }
         isRunning = true
         lastError = nil
+        tasksCreated = 0
         defer { isRunning = false; progressNote = "" }
 
         let engine: TeamStatusEngine
@@ -127,6 +129,12 @@ final class WhatsAppAnalyzer: ObservableObject {
         let existing = (try? context.fetch(FetchDescriptor<WhatsAppThread>())) ?? []
         var threads = Dictionary(existing.map { ($0.jid, $0) }, uniquingKeysWith: { first, _ in first })
 
+        // For task de-duplication: which conversations already have an open
+        // task tracking them, and the next free sort index.
+        let openTasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        var covered = Set(openTasks.filter { !$0.isDone }.compactMap(\.requesterSlackUserID))
+        var nextIndex = (openTasks.map(\.sortIndex).max() ?? 0) + 1
+
         for verdict in report.members {
             guard let chat = byJID[verdict.slackUserID] else { continue }
 
@@ -151,6 +159,28 @@ final class WhatsAppAnalyzer: ObservableObject {
             thread.needsTask = verdict.needsTask
             thread.suggestedTask = verdict.suggestedTask
             thread.analyzedAt = .now
+
+            // Auto-create a task when the analysis says real work is needed —
+            // the same behaviour as the Slack pillar. This is what turns
+            // "caught a request" into something actually on your list.
+            // De-duplicated by conversation so re-syncs don't pile up copies.
+            let title = verdict.suggestedTask.trimmingCharacters(in: .whitespacesAndNewlines)
+            if verdict.needsTask && !title.isEmpty && !covered.contains(chat.jid) {
+                let task = TaskItem(
+                    title: title,
+                    notes: verdict.detail,
+                    priority: .high,
+                    sortIndex: nextIndex,
+                    requesterSlackUserID: chat.jid,
+                    requesterName: chat.name
+                )
+                task.autoCreated = true
+                context.insert(task)
+                covered.insert(chat.jid)
+                nextIndex += 1
+                tasksCreated += 1
+                thread.needsTask = false // it's a task now, not a pending prompt
+            }
         }
         try? context.save()
     }
@@ -172,7 +202,7 @@ final class WhatsAppAnalyzer: ObservableObject {
     - Output one object per chat that was provided, even quiet ones (use status "unknown" with low confidence when there is nothing to say).
     - waiting_on_you is an ordering test: it is true only when the LAST substantive move in the conversation is theirs and it asks for something only the manager can give — an answer, a decision, an approval, an asset. If the manager's "(you)" reply came after their request and addressed it, they are not waiting.
     - A request counts even when phrased declaratively ("عايز…", "محتاج…", "I need…") — anything only the manager can resolve is a request. Customary politeness such as "ان شاء الله" is not hedging and does not weaken a commitment.
-    - needs_task is true only when clearing the item requires scheduled work rather than a short reply; suggested_task is then a short imperative title.
+    - needs_task is true when clearing the item requires an action to be carried out rather than a one-line reply; suggested_task is then a short imperative title. This explicitly includes concrete errands and to-dos: a shopping or grocery list ("milk, eggs, bread"), "please pick up X", "buy/order Y", "book/arrange Z", "send me the file", "prepare the report". For a list of items, keep them in the title, e.g. suggested_task "Buy groceries: milk, eggs, bread". When someone hands you such a request and you have not yet done it, set waiting_on_you=true as well.
     - headline: one line naming the unfinished thing, specific enough to act on. detail: two sentences maximum of context.
     - evidence: up to three verbatim quotes copied exactly from the chat, in the original language.
     - Always set meeting_request to false and leave meeting_topic, meeting_request_quote, promised_deadline, promised_quote, and promised_kind as empty strings — meeting booking and deadline capture are out of scope here.

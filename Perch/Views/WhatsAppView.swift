@@ -122,6 +122,11 @@ struct WhatsAppView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if !analyzer.isRunning && analyzer.tasksCreated > 0 {
+                    Label("Created \(analyzer.tasksCreated) task\(analyzer.tasksCreated == 1 ? "" : "s") from requests", systemImage: "checklist")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
                 if let error = analyzer.lastError {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
