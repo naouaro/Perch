@@ -7,6 +7,7 @@ import SwiftData
 enum ProjectSelection: Hashable {
     case all
     case team
+    case whatsapp
     case meetings
     case calendar
     case project(PersistentIdentifier)
@@ -47,6 +48,9 @@ struct MobileRootView: View {
                     NavigationLink(value: ProjectSelection.team) {
                         Label("Team", systemImage: "person.2")
                             .badge(waitingOnMeCount)
+                    }
+                    NavigationLink(value: ProjectSelection.whatsapp) {
+                        Label("WhatsApp", systemImage: "bubble.left.and.text.bubble.right")
                     }
                     NavigationLink(value: ProjectSelection.meetings) {
                         Label("Meetings", systemImage: "clock")
@@ -95,6 +99,10 @@ struct MobileRootView: View {
                 if selection == .team {
                     TeamView()
                         .navigationTitle("Team")
+                        .navigationBarTitleDisplayMode(.inline)
+                } else if selection == .whatsapp {
+                    WhatsAppView()
+                        .navigationTitle("WhatsApp")
                         .navigationBarTitleDisplayMode(.inline)
                 } else if selection == .meetings {
                     MeetingsView()

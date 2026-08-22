@@ -5,6 +5,7 @@ import SwiftUI
 enum AppSection: String, CaseIterable, Identifiable {
     case tasks
     case team
+    case whatsapp
     case meetings
     case calendar
 
@@ -14,6 +15,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .tasks: return "Tasks"
         case .team:  return "Team"
+        case .whatsapp: return "WhatsApp"
         case .meetings: return "Meetings"
         case .calendar: return "Calendar"
         }
@@ -23,6 +25,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .tasks: return "checklist"
         case .team:  return "person.2"
+        case .whatsapp: return "bubble.left.and.text.bubble.right"
         case .meetings: return "clock"
         case .calendar: return "calendar"
         }

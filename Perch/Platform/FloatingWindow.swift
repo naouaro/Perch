@@ -179,6 +179,7 @@ struct MacFloatingRoot: View {
                     switch section {
                     case .tasks:    BoardView(project: selectedProject)
                     case .team:     TeamView()
+                    case .whatsapp: WhatsAppView()
                     case .meetings: MeetingsView()
                     case .calendar: CalendarView()
                     }
@@ -202,6 +203,7 @@ struct MacFloatingRoot: View {
         switch section {
         case .tasks:    break
         case .team:     manager.grow(toAtLeast: Self.teamSize)
+        case .whatsapp: manager.grow(toAtLeast: Self.teamSize)
         case .meetings: manager.grow(toAtLeast: Self.meetingsSize)
         case .calendar: manager.grow(toAtLeast: Self.calendarSize)
         }
