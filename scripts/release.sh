@@ -109,7 +109,7 @@ if [ ! -d "$APP_PATH" ]; then
   If it complains it can't create a Developer ID provisioning profile for the
   iCloud capability, create it once in the Apple Developer portal:
     developer.apple.com/account → Certificates, IDs & Profiles →
-    Identifiers → com.naouaro.perch → enable iCloud (CloudKit) →
+    Identifiers → ai.squadcode.perch → enable iCloud (CloudKit) →
     Profiles → + → "Developer ID" → select that App ID → download,
   then re-run this script.
 MSG

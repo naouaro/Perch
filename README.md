@@ -189,7 +189,7 @@ open Perch.xcodeproj
 
 In Xcode: select the **Perch** target → **Signing & Capabilities** → set
 **Team** to your own, and change the bundle identifier from
-`com.naouaro.perch` to something of yours. Then ⌘R.
+`ai.squadcode.perch` to something of yours. Then ⌘R.
 
 > Signing with a real team (rather than "Sign to Run Locally") isn't cosmetic:
 > ad-hoc signatures change on every build, which invalidates the Keychain ACL and
