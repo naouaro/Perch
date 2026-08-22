@@ -58,46 +58,69 @@ echo "  using: $IDENTITY"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
-echo "▸ Archiving…"
-# CODE_SIGN_ENTITLEMENTS is stripped: the public build ships without the
-# iCloud entitlement, because Developer ID + CloudKit needs a Developer ID
-# provisioning profile (not set up yet — dev/Xcode builds sync, the DMG
-# doesn't). Remove the override once that profile exists.
+# The team that owns the Developer ID cert and the iCloud container.
+TEAM_ID=$(security find-identity -v -p codesigning \
+  | grep "Developer ID Application" | head -1 \
+  | sed -E 's/.*\(([A-Z0-9]{10})\).*/\1/')
+
+echo "▸ Archiving (automatic signing so the CloudKit container is provisioned)…"
+# Automatic signing + hardened runtime, keeping the project's entitlements
+# (Perch/Perch-macOS.entitlements: iCloud + the ODBC library-validation
+# exemption). This is what lets a *distributed* DMG sync over iCloud, not just
+# local Xcode builds — a Developer ID build carrying the iCloud entitlement
+# needs a matching provisioning profile, which the export step below mints.
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' \
   -archivePath "$BUILD_DIR/Perch.xcarchive" \
-  CODE_SIGN_IDENTITY="$IDENTITY" \
-  CODE_SIGN_STYLE=Manual \
-  CODE_SIGN_ENTITLEMENTS= \
-  OTHER_CODE_SIGN_FLAGS="--timestamp --options=runtime" \
+  -allowProvisioningUpdates \
+  CODE_SIGN_STYLE=Automatic \
+  DEVELOPMENT_TEAM="$TEAM_ID" \
+  ENABLE_HARDENED_RUNTIME=YES \
   archive | grep -E "error:|ARCHIVE" || true
 
-APP_PATH="$BUILD_DIR/Perch.xcarchive/Products/Applications/$APP_NAME"
-[ -d "$APP_PATH" ] || { echo "✗ Archive produced no app at $APP_PATH"; exit 1; }
+[ -d "$BUILD_DIR/Perch.xcarchive" ] || { echo "✗ Archive failed"; exit 1; }
 
-# Hardened runtime is required for notarization. Exactly one exemption is
-# needed: dlopening Homebrew's libodbc.dylib (Perch/Services/ODBC.swift),
-# which isn't signed by our team — used only by the optional SQL mirror.
-# Spawning the claude/ant CLIs needs nothing (subprocesses run under their
-# own code identity), and the network entitlements only apply under App
-# Sandbox, which this build doesn't use.
-echo "▸ Re-signing with hardened runtime…"
-cat > "$BUILD_DIR/entitlements.plist" <<'PLIST'
+echo "▸ Exporting a Developer ID build (embeds the CloudKit provisioning profile)…"
+cat > "$BUILD_DIR/export.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- dlopen of Homebrew's unsigned-by-us libodbc.dylib (SQL mirror). -->
-    <key>com.apple.security.cs.disable-library-validation</key><true/>
+    <key>method</key><string>developer-id</string>
+    <key>teamID</key><string>$TEAM_ID</string>
+    <key>signingStyle</key><string>automatic</string>
 </dict>
 </plist>
 PLIST
 
-codesign --force --deep --timestamp --options=runtime \
-  --entitlements "$BUILD_DIR/entitlements.plist" \
-  --sign "$IDENTITY" "$APP_PATH"
+if ! xcodebuild -exportArchive \
+  -archivePath "$BUILD_DIR/Perch.xcarchive" \
+  -exportPath "$BUILD_DIR/export" \
+  -exportOptionsPlist "$BUILD_DIR/export.plist" \
+  -allowProvisioningUpdates 2>&1 | tee "$BUILD_DIR/export.log" | grep -E "error:|EXPORT SUCCEEDED" ; then
+  true
+fi
 
+APP_PATH="$BUILD_DIR/export/$APP_NAME"
+if [ ! -d "$APP_PATH" ]; then
+  cat <<MSG
+✗ Export failed — no app at $APP_PATH. See $BUILD_DIR/export.log.
+
+  If it complains it can't create a Developer ID provisioning profile for the
+  iCloud capability, create it once in the Apple Developer portal:
+    developer.apple.com/account → Certificates, IDs & Profiles →
+    Identifiers → com.naouaro.perch → enable iCloud (CloudKit) →
+    Profiles → + → "Developer ID" → select that App ID → download,
+  then re-run this script.
+MSG
+  exit 1
+fi
+
+echo "▸ Verifying signature and entitlements…"
 codesign --verify --strict --verbose=2 "$APP_PATH"
+codesign -d --entitlements - "$APP_PATH" 2>/dev/null | grep -q "icloud" \
+  && echo "  ✓ iCloud entitlement present — distributed build will sync" \
+  || echo "  ⚠︎ iCloud entitlement missing — sync won't work in this build"
 
 echo "▸ Packaging…"
 DMG_DIR="$BUILD_DIR/dmg"

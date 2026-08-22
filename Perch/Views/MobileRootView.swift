@@ -49,9 +49,16 @@ struct MobileRootView: View {
                         Label("Team", systemImage: "person.2")
                             .badge(waitingOnMeCount)
                     }
+                    // The WhatsApp source lives on the Mac (Baileys can't run on
+                    // iOS). App Store builds omit the tab entirely — the phone is
+                    // a task/team reflection, not a WhatsApp surface — which keeps
+                    // review clear of unofficial-access concerns. Personal iOS
+                    // builds (Debug) keep it to view synced WhatsApp status.
+                    #if !PERCH_APPSTORE
                     NavigationLink(value: ProjectSelection.whatsapp) {
                         Label("WhatsApp", systemImage: "bubble.left.and.text.bubble.right")
                     }
+                    #endif
                     NavigationLink(value: ProjectSelection.meetings) {
                         Label("Meetings", systemImage: "clock")
                     }
@@ -101,6 +108,8 @@ struct MobileRootView: View {
                         .navigationTitle("Team")
                         .navigationBarTitleDisplayMode(.inline)
                 } else if selection == .whatsapp {
+                    // Unreachable in App Store builds (the sidebar entry is
+                    // compiled out); kept for personal iOS builds.
                     WhatsAppView()
                         .navigationTitle("WhatsApp")
                         .navigationBarTitleDisplayMode(.inline)

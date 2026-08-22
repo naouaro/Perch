@@ -13,10 +13,5 @@
 	<array>
 		<string>iCloud.$(CFBundleIdentifier)</string>
 	</array>
-	<!-- Silent CloudKit pushes: changes from other devices arrive live
-	     instead of only at launch. (iOS spells this key without the
-	     com.apple.developer prefix.) -->
-	<key>aps-environment</key>
-	<string>development</string>
 </dict>
 </plist>
