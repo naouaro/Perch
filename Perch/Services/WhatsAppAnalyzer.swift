@@ -23,21 +23,20 @@ final class WhatsAppAnalyzer: ObservableObject {
 
     @Published var skippedChats = 0
 
-    /// Where chat data comes from. Baileys (a linked device) is preferred when
-    /// connected; otherwise the read-only WhatsApp Desktop database.
-    enum Source { case baileys, desktop }
-
-    static var activeSource: Source? {
+    /// WhatsApp has one source now: the Baileys bridge, which runs only on the
+    /// Mac. True when it's linked and connected.
+    static var isReady: Bool {
         #if os(macOS)
-        if WhatsAppBaileysClient.shared.connectionState.isConnected { return .baileys }
+        return WhatsAppBaileysClient.shared.connectionState.isConnected
+        #else
+        return false
         #endif
-        return WhatsAppStore.isAvailable ? .desktop : nil
     }
 
     func analyzeUnread(context: ModelContext) async {
         guard !isRunning else { return }
-        guard let source = Self.activeSource else {
-            lastError = WhatsAppStoreError.notAvailable.errorDescription
+        guard Self.isReady else {
+            lastError = "Link WhatsApp first (WhatsApp tab ▸ Link WhatsApp)."
             return
         }
 
@@ -56,7 +55,7 @@ final class WhatsAppAnalyzer: ObservableObject {
 
         do {
             progressNote = "Reading unread chats…"
-            let all = try await fetchChats(source: source, limit: 200)
+            let all = try await fetchChats(limit: 200)
             let unread = all.filter { $0.unreadCount > 0 }
             guard !unread.isEmpty else {
                 lastError = nil
@@ -70,7 +69,6 @@ final class WhatsAppAnalyzer: ObservableObject {
             var transcript = "The current date/time is \(Date.now.formatted(date: .complete, time: .shortened)).\n"
             for chat in batch {
                 let messages = try await fetchMessages(
-                    source: source,
                     chat: chat,
                     limit: Self.maxMessagesPerChat
                 )
@@ -94,32 +92,22 @@ final class WhatsAppAnalyzer: ObservableObject {
         }
     }
 
-    // MARK: - Source-agnostic fetch
+    // MARK: - Fetch (Baileys)
 
-    private func fetchChats(source: Source, limit: Int) async throws -> [WAChat] {
-        switch source {
-        case .desktop:
-            return try WhatsAppStore.recentChats(limit: limit)
-        case .baileys:
-            #if os(macOS)
-            return try await WhatsAppBaileysClient.shared.chats(limit: limit)
-            #else
-            return []
-            #endif
-        }
+    private func fetchChats(limit: Int) async throws -> [WAChat] {
+        #if os(macOS)
+        return try await WhatsAppBaileysClient.shared.chats(limit: limit)
+        #else
+        return []
+        #endif
     }
 
-    private func fetchMessages(source: Source, chat: WAChat, limit: Int) async throws -> [WAMessage] {
-        switch source {
-        case .desktop:
-            return try WhatsAppStore.messages(sessionPK: chat.sessionPK, limit: limit)
-        case .baileys:
-            #if os(macOS)
-            return try await WhatsAppBaileysClient.shared.messages(jid: chat.jid, limit: limit)
-            #else
-            return []
-            #endif
-        }
+    private func fetchMessages(chat: WAChat, limit: Int) async throws -> [WAMessage] {
+        #if os(macOS)
+        return try await WhatsAppBaileysClient.shared.messages(jid: chat.jid, limit: limit)
+        #else
+        return []
+        #endif
     }
 
     private func apply(_ report: TeamStatusReport, chats: [WAChat], context: ModelContext) {

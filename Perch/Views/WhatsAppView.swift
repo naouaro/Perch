@@ -3,11 +3,10 @@ import SwiftData
 
 /// The WhatsApp pillar.
 ///
-/// On the Mac (the workstation) it reads the official WhatsApp Desktop
-/// database, analyzes unread chats, and offers recent conversations to track.
-/// On iPhone/iPad it reflects the synced verdicts. Sending is human-in-the-
-/// loop everywhere: every action drafts into WhatsApp's own compose box via
-/// the official click-to-chat link, and the user presses send there.
+/// On the Mac (the workstation) it reads WhatsApp through the linked Baileys
+/// bridge, analyzes unread chats, offers recent conversations to track, and
+/// sends replies and actions directly. On iPhone/iPad it reflects the synced
+/// verdicts and hands off to the WhatsApp app to send (no bridge on iOS).
 struct WhatsAppView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: [SortDescriptor(\WhatsAppThread.analyzedAt, order: .reverse)])
@@ -86,32 +85,21 @@ struct WhatsAppView: View {
         #endif
     }
 
-    // MARK: - Mac header: availability, freshness, the read button
+    // MARK: - Mac header: link state + the read button
 
     #if os(macOS)
     @ViewBuilder
     private var headerSection: some View {
         Section {
             sourceRow
-            if WhatsAppAnalyzer.activeSource == nil {
+            if !baileys.connectionState.isConnected {
                 Label {
-                    Text("No WhatsApp source yet. Either link WhatsApp directly (reads all chats and can send), or install WhatsApp Desktop and let it sync (read-only).")
+                    Text("WhatsApp isn't linked yet. Link it to read your chats, get notified, and act on them.")
                 } icon: {
                     Image(systemName: "exclamationmark.bubble")
                 }
                 .foregroundStyle(.orange)
             } else {
-                if let synced = WhatsAppStore.lastSyncedAt,
-                   synced < Calendar.current.date(byAdding: .day, value: -1, to: .now)! {
-                    Label {
-                        Text("WhatsApp Desktop last synced \(synced.formatted(.relative(presentation: .named))). Open WhatsApp so it catches up, or the analysis reads history.")
-                    } icon: {
-                        Image(systemName: "clock.badge.exclamationmark")
-                    }
-                    .foregroundStyle(.orange)
-                    .font(.caption)
-                }
-
                 HStack {
                     Button {
                         Task {
@@ -152,20 +140,13 @@ struct WhatsAppView: View {
     @ViewBuilder
     private var sourceRow: some View {
         HStack {
-            switch WhatsAppAnalyzer.activeSource {
-            case .baileys:
-                Label("WhatsApp linked directly", systemImage: "link.circle.fill")
+            if baileys.connectionState.isConnected {
+                Label("WhatsApp linked", systemImage: "link.circle.fill")
                     .foregroundStyle(.green)
                 Spacer()
                 Button("Unlink") { Task { await baileys.unlink() } }
                     .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
-            case .desktop:
-                Label("Reading WhatsApp Desktop (read-only)", systemImage: "bubble.left")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Link directly instead") { showingLink = true }
-                    .buttonStyle(.borderless).font(.caption)
-            case .none:
+            } else {
                 Button {
                     showingLink = true
                 } label: {
@@ -176,12 +157,9 @@ struct WhatsAppView: View {
     }
 
     private func refreshRecent() {
-        if WhatsAppAnalyzer.activeSource == .baileys {
-            Task {
-                recentChats = (try? await baileys.chats(limit: 60)) ?? []
-            }
-        } else {
-            recentChats = (try? WhatsAppStore.recentChats(limit: 60)) ?? []
+        guard baileys.connectionState.isConnected else { recentChats = []; return }
+        Task {
+            recentChats = (try? await baileys.chats(limit: 60)) ?? []
         }
     }
     #endif
@@ -528,7 +506,7 @@ private struct DraftMessageView: View {
             UIPasteboard.general.string = text
             #endif
         }
-        WhatsAppStore.openDraft(phone: target.phone, text: text)
+        WhatsAppDraft.open(phone: target.phone, text: text)
         dismiss()
     }
 }

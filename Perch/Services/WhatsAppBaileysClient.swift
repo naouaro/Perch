@@ -5,9 +5,9 @@ import Combine
 /// Supervises the Node "bridge" sidecar (whatsapp-bridge/index.js) that links
 /// to WhatsApp through Baileys, and speaks its newline-delimited JSON protocol.
 ///
-/// This is the *unofficial* WhatsApp source: unlike the read-only Desktop
-/// reader, it links a device and can send. It is opt-in, per-user, and the
-/// linking UI states the account-ban trade-off before any QR is scanned.
+/// This is the WhatsApp source: it links a device (unofficially) and can both
+/// read and send. It is opt-in, per-user, and the linking UI states the
+/// account-ban trade-off before any QR is scanned.
 /// Only the Mac runs it — a phone can't spawn Node — which is why the Mac is
 /// the workstation and the phone reflects it.
 ///
@@ -329,7 +329,7 @@ final class WhatsAppBaileysClient: ObservableObject {
         }
     }
 
-    // MARK: - Public API (mirrors WhatsAppStore so the analyzer is source-agnostic)
+    // MARK: - Public API (chats/messages/send for the analyzer and views)
 
     func chats(limit: Int = 100) async throws -> [WAChat] {
         let raw = try await call("listChats", ["limit": limit]) as? [[String: Any]] ?? []
@@ -367,7 +367,6 @@ final class WhatsAppBaileysClient: ObservableObject {
         let jid = row["jid"] as? String ?? ""
         let ts = (row["lastTs"] as? Double) ?? 0
         return WAChat(
-            sessionPK: 0, // Baileys addresses by JID, not a row id
             jid: jid,
             name: row["name"] as? String ?? jid.split(separator: "@").first.map(String.init) ?? jid,
             unreadCount: (row["unreadCount"] as? Int) ?? 0,
