@@ -41,9 +41,16 @@ final class WhatsAppAnalyzer: ObservableObject {
             lastError = "Link WhatsApp first (WhatsApp tab ▸ Link WhatsApp)."
             return
         }
-        let all = (try? await fetchChats(limit: 1000)) ?? []
+        let all: [WAChat]
+        do {
+            all = try await fetchChats(limit: 1000)
+        } catch {
+            lastError = "Couldn't reach the WhatsApp bridge: \(error.localizedDescription)"
+            print("Perch WhatsApp fetchChats error: \(error)")
+            return
+        }
         guard !all.isEmpty else {
-            lastError = "No conversations yet — the WhatsApp bridge is still syncing."
+            lastError = "The WhatsApp bridge has no conversations to read. This happens when the device was linked before full-history sync — unlink and relink (WhatsApp tab ▸ Unlink, then Link WhatsApp) to pull your chats in."
             return
         }
         await runAnalysis(all, context: context)
@@ -103,6 +110,7 @@ final class WhatsAppAnalyzer: ObservableObject {
             lastRunAt = .now
         } catch {
             lastError = error.localizedDescription
+            print("Perch WhatsApp analysis error: \(error)")
         }
     }
 
