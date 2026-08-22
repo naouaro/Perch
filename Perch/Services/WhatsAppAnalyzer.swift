@@ -23,9 +23,20 @@ final class WhatsAppAnalyzer: ObservableObject {
 
     @Published var skippedChats = 0
 
+    /// Where chat data comes from. Baileys (a linked device) is preferred when
+    /// connected; otherwise the read-only WhatsApp Desktop database.
+    enum Source { case baileys, desktop }
+
+    static var activeSource: Source? {
+        #if os(macOS)
+        if WhatsAppBaileysClient.shared.connectionState.isConnected { return .baileys }
+        #endif
+        return WhatsAppStore.isAvailable ? .desktop : nil
+    }
+
     func analyzeUnread(context: ModelContext) async {
         guard !isRunning else { return }
-        guard WhatsAppStore.isAvailable else {
+        guard let source = Self.activeSource else {
             lastError = WhatsAppStoreError.notAvailable.errorDescription
             return
         }
@@ -45,7 +56,8 @@ final class WhatsAppAnalyzer: ObservableObject {
 
         do {
             progressNote = "Reading unread chats…"
-            let unread = try WhatsAppStore.recentChats(limit: 200).filter { $0.unreadCount > 0 }
+            let all = try await fetchChats(source: source, limit: 200)
+            let unread = all.filter { $0.unreadCount > 0 }
             guard !unread.isEmpty else {
                 lastError = nil
                 lastRunAt = .now
@@ -57,8 +69,9 @@ final class WhatsAppAnalyzer: ObservableObject {
 
             var transcript = "The current date/time is \(Date.now.formatted(date: .complete, time: .shortened)).\n"
             for chat in batch {
-                let messages = try WhatsAppStore.messages(
-                    sessionPK: chat.sessionPK,
+                let messages = try await fetchMessages(
+                    source: source,
+                    chat: chat,
                     limit: Self.maxMessagesPerChat
                 )
                 transcript += "\n=== CHAT id: \(chat.jid) | name: \(chat.name) | "
@@ -78,6 +91,34 @@ final class WhatsAppAnalyzer: ObservableObject {
             lastRunAt = .now
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Source-agnostic fetch
+
+    private func fetchChats(source: Source, limit: Int) async throws -> [WAChat] {
+        switch source {
+        case .desktop:
+            return try WhatsAppStore.recentChats(limit: limit)
+        case .baileys:
+            #if os(macOS)
+            return try await WhatsAppBaileysClient.shared.chats(limit: limit)
+            #else
+            return []
+            #endif
+        }
+    }
+
+    private func fetchMessages(source: Source, chat: WAChat, limit: Int) async throws -> [WAMessage] {
+        switch source {
+        case .desktop:
+            return try WhatsAppStore.messages(sessionPK: chat.sessionPK, limit: limit)
+        case .baileys:
+            #if os(macOS)
+            return try await WhatsAppBaileysClient.shared.messages(jid: chat.jid, limit: limit)
+            #else
+            return []
+            #endif
         }
     }
 

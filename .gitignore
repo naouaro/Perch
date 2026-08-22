@@ -1,39 +1,13 @@
-## macOS
-.DS_Store
-._*
-
-## Xcode — user-specific state, never shared
-xcuserdata/
-*.xcuserstate
-*.xcuserdatad/
-*.xcscmblueprint
-*.xccheckout
-*.moved-aside
-DerivedData/
-build/
+# Xcode / build
 .release/
-*.hmap
-*.ipa
-*.dSYM.zip
-*.dSYM
+DerivedData/
+*.xcuserstate
+xcuserdata/
 
-## Signing — your Apple Team ID is yours, not the repo's.
-## Set it in Xcode ▸ Signing & Capabilities and leave it out of commits.
-Signing.xcconfig
-*.mobileprovision
-*.provisionprofile
+# Node bridge: dev sandbox at repo root is ignored; the shipped copy lives in
+# Perch/Resources/whatsapp-bridge (index.js + package.json only).
+/whatsapp-bridge/
+Perch/Resources/whatsapp-bridge/node_modules/
 
-## Swift Package Manager
-.swiftpm/
-.build/
-Packages/
-
-## Tooling / assistant config with machine-specific paths
+# Local Claude Code config
 .claude/
-
-## Runtime output that can contain REAL Slack messages and teammate names.
-## Never commit these.
-*-Transcripts/
-Perch-Transcripts/
-Transcripts/
-screenshots-private/

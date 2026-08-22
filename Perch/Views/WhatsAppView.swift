@@ -16,6 +16,10 @@ struct WhatsAppView: View {
     @StateObject private var analyzer = WhatsAppAnalyzer()
     @State private var recentChats: [WAChat] = []
     @State private var draftTarget: DraftTarget?
+    @State private var showingLink = false
+    #if os(macOS)
+    @ObservedObject private var baileys = WhatsAppBaileysClient.shared
+    #endif
 
     private var needsYou: [WhatsAppThread] {
         threads.filter { $0.waitingOnMe }
@@ -65,7 +69,11 @@ struct WhatsAppView: View {
             DraftMessageView(target: target)
         }
         #if os(macOS)
+        .sheet(isPresented: $showingLink) { WhatsAppLinkView() }
         .task { refreshRecent() }
+        .onChange(of: baileys.connectionState) { _, state in
+            if state.isConnected { refreshRecent() }
+        }
         #endif
     }
 
@@ -75,9 +83,10 @@ struct WhatsAppView: View {
     @ViewBuilder
     private var headerSection: some View {
         Section {
-            if !WhatsAppStore.isAvailable {
+            sourceRow
+            if WhatsAppAnalyzer.activeSource == nil {
                 Label {
-                    Text("WhatsApp Desktop isn't set up on this Mac. Install it, link it from your phone (Settings ▸ Linked Devices), let it sync, then come back.")
+                    Text("No WhatsApp source yet. Either link WhatsApp directly (reads all chats and can send), or install WhatsApp Desktop and let it sync (read-only).")
                 } icon: {
                     Image(systemName: "exclamationmark.bubble")
                 }
@@ -128,8 +137,40 @@ struct WhatsAppView: View {
         }
     }
 
+    @ViewBuilder
+    private var sourceRow: some View {
+        HStack {
+            switch WhatsAppAnalyzer.activeSource {
+            case .baileys:
+                Label("WhatsApp linked directly", systemImage: "link.circle.fill")
+                    .foregroundStyle(.green)
+                Spacer()
+                Button("Unlink") { Task { await baileys.unlink() } }
+                    .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
+            case .desktop:
+                Label("Reading WhatsApp Desktop (read-only)", systemImage: "bubble.left")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Link directly instead") { showingLink = true }
+                    .buttonStyle(.borderless).font(.caption)
+            case .none:
+                Button {
+                    showingLink = true
+                } label: {
+                    Label("Link WhatsApp", systemImage: "link")
+                }
+            }
+        }
+    }
+
     private func refreshRecent() {
-        recentChats = (try? WhatsAppStore.recentChats(limit: 60)) ?? []
+        if WhatsAppAnalyzer.activeSource == .baileys {
+            Task {
+                recentChats = (try? await baileys.chats(limit: 60)) ?? []
+            }
+        } else {
+            recentChats = (try? WhatsAppStore.recentChats(limit: 60)) ?? []
+        }
     }
     #endif
 
@@ -238,11 +279,14 @@ struct DraftTarget: Identifiable {
     let id = UUID()
     let name: String
     let phone: String?
+    /// Full WhatsApp JID, needed to send directly through Baileys.
+    let jid: String
     let contextLine: String
 
     init(thread: WhatsAppThread) {
         name = thread.name
         phone = thread.phone
+        jid = thread.jid
         contextLine = thread.headline
     }
 
@@ -250,6 +294,7 @@ struct DraftTarget: Identifiable {
     init(chat: WAChat) {
         name = chat.name
         phone = chat.phone
+        jid = chat.jid
         contextLine = chat.lastMessageText
     }
     #endif
@@ -261,6 +306,22 @@ private struct DraftMessageView: View {
     let target: DraftTarget
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var sending = false
+    @State private var sendError: String?
+
+    /// When WhatsApp is linked directly, Perch can send the message itself.
+    /// Otherwise it hands off to the WhatsApp app via a deep link.
+    private var canSendDirectly: Bool {
+        #if os(macOS)
+        return WhatsAppBaileysClient.shared.connectionState.isConnected
+        #else
+        return false
+        #endif
+    }
+
+    private var isEmpty: Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -274,31 +335,60 @@ private struct DraftMessageView: View {
             TextEditor(text: $text)
                 .frame(minHeight: 100)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            if target.phone == nil {
+
+            if !canSendDirectly && target.phone == nil {
                 Text("Group chats have no direct compose link — WhatsApp opens and you pick the group; your text is on the clipboard.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let sendError {
+                Text(sendError).font(.caption).foregroundStyle(.red)
+            }
+
             HStack {
                 Button("Cancel") { dismiss() }
                 Spacer()
-                Button("Open in WhatsApp") {
-                    if target.phone == nil {
-                        #if os(macOS)
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                        #else
-                        UIPasteboard.general.string = text
-                        #endif
+                if canSendDirectly {
+                    Button(sending ? "Sending…" : "Send on WhatsApp") {
+                        Task { await sendDirect() }
                     }
-                    WhatsAppStore.openDraft(phone: target.phone, text: text)
-                    dismiss()
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isEmpty || sending)
+                } else {
+                    Button("Open in WhatsApp") { handOff() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(isEmpty && target.phone != nil)
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && target.phone != nil)
             }
         }
         .padding()
         .frame(minWidth: 340)
+    }
+
+    private func sendDirect() async {
+        #if os(macOS)
+        sending = true; sendError = nil
+        do {
+            try await WhatsAppBaileysClient.shared.send(jid: target.jid, text: text)
+            try? await WhatsAppBaileysClient.shared.markRead(jid: target.jid)
+            dismiss()
+        } catch {
+            sendError = error.localizedDescription
+        }
+        sending = false
+        #endif
+    }
+
+    private func handOff() {
+        if target.phone == nil {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            #else
+            UIPasteboard.general.string = text
+            #endif
+        }
+        WhatsAppStore.openDraft(phone: target.phone, text: text)
+        dismiss()
     }
 }

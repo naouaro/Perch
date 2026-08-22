@@ -1,0 +1,14 @@
+{
+  "name": "perch-whatsapp-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Node sidecar: bridges WhatsApp (via Baileys) to Perch over stdio JSON-lines. Spawned and supervised by the macOS app.",
+  "main": "index.js",
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.0",
+    "pino": "^10.3.1",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
