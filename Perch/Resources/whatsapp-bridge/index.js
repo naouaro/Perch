@@ -32,9 +32,21 @@ const DATA_DIR = process.argv[2] || path.join(process.cwd(), 'perch-wa-data')
 const AUTH_DIR = path.join(DATA_DIR, 'auth')
 const CACHE_FILE = path.join(DATA_DIR, 'chats.json')
 const MAX_MESSAGES_PER_CHAT = 40
-const MAX_CHATS = 500
+const MAX_CHATS = 5000 // hold a full account's chat list without evicting
 
 fs.mkdirSync(AUTH_DIR, { recursive: true })
+
+// Lightweight diagnostics: append history-sync milestones to a file so a link
+// problem can be measured after the fact. Bounded — capped at ~200 KB.
+const DEBUG_LOG = path.join(DATA_DIR, 'debug.log')
+function debugLog(message) {
+  try {
+    fs.appendFileSync(DEBUG_LOG, new Date().toISOString() + ' ' + message + '\n')
+    if (fs.statSync(DEBUG_LOG).size > 200_000) {
+      fs.writeFileSync(DEBUG_LOG, fs.readFileSync(DEBUG_LOG).slice(-100_000))
+    }
+  } catch { /* diagnostics only */ }
+}
 
 // ---- output helpers ---------------------------------------------------------
 
@@ -173,10 +185,11 @@ async function connect() {
 
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update
-    if (qr) emit('qr', qr)
+    if (qr) { emit('qr', qr); debugLog('QR shown (awaiting scan)') }
     if (connection) {
       connectionState = connection
       emit('connection', connection)
+      debugLog('connection: ' + connection)
     }
     if (connection === 'open') emit('ready', true)
     if (connection === 'close') {
@@ -194,14 +207,17 @@ async function connect() {
   })
 
   // Initial history dump after linking.
-  sock.ev.on('messaging-history.set', ({ chats: histChats, messages: histMsgs }) => {
-    for (const c of histChats || []) {
+  sock.ev.on('messaging-history.set', (h) => {
+    const histChats = h.chats || []
+    const histMsgs = h.messages || []
+    for (const c of histChats) {
       upsertChatMeta(c.id, {
         name: c.name || c.id.split('@')[0],
         unreadCount: c.unreadCount || 0,
       })
     }
-    for (const m of histMsgs || []) recordMessage(m, { markUnread: false })
+    for (const m of histMsgs) recordMessage(m, { markUnread: false })
+    debugLog(`history.set chats+${histChats.length} msgs+${histMsgs.length} isLatest=${h.isLatest} progress=${h.progress} syncType=${h.syncType} → total chats ${chats.size}`)
     emit('store-updated', chats.size)
     saveCacheSoon()
   })
@@ -210,6 +226,7 @@ async function connect() {
     for (const c of incoming) {
       upsertChatMeta(c.id, { name: c.name || undefined, unreadCount: c.unreadCount || 0 })
     }
+    debugLog(`chats.upsert +${incoming.length} → total chats ${chats.size}`)
     emit('store-updated', chats.size)
   })
 
