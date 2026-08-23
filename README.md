@@ -45,10 +45,27 @@ The wizard walks through connecting Claude (it auto-detects Claude Code) and
 creating your Slack app. Google Calendar and SQL Server are optional and can be
 added later from settings.
 
-**iPhone / iPad:** open the project in Xcode, select your device, ⌘R. The
-mobile build carries Tasks and the Team board (analysis needs the API-key
-mode there); see *Sync between your devices* below to share one store across
-your Mac and phone.
+**iPhone / iPad:** there is no download for the mobile app, and that's an Apple
+rule, not a missing feature — iOS apps can only install through the App Store,
+TestFlight, or a build you make yourself. Perch isn't on the App Store yet, so
+for now you build it from this repo (you need a Mac with Xcode):
+
+1. Open `Perch.xcodeproj` in Xcode.
+2. Plug in your iPhone/iPad and pick it as the run destination.
+3. Under **Signing & Capabilities**, set **Team** to your own Apple ID and
+   change the bundle identifier to something of yours.
+4. Press ⌘R.
+
+A free Apple ID works, but the app stops opening after 7 days (just rebuild to
+renew); a paid Apple Developer account ($99/yr) keeps it for a year and enables
+iCloud sync on a real device. The mobile build carries Tasks and the Team board
+(analysis uses API-key mode on iOS); see *Sync between your devices* below to
+share one board with your Mac.
+
+> **No Xcode?** Then you can't install the iPhone app yet — a one-tap
+> TestFlight/App Store build for non-technical people is the planned next step,
+> and it needs an Apple Developer submission. Until then the phone app is a
+> build-it-yourself companion to the Mac app.
 
 ---
 
