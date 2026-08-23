@@ -395,17 +395,11 @@ know or care which one it got.
 
 ## Licence
 
-**Business Source License 1.1** — free for any **noncommercial** use: personal
-use, study, non-profits, charities, schools, and public research institutions.
-Commercial use requires a separate licence until the **Change Date
-(2030-08-19)**, after which this version becomes **Apache 2.0** permanently.
+**MIT** — do whatever you like with it: use it, modify it, ship it, sell it,
+build a closed-source product on it. The only requirement is that the copyright
+notice and licence text travel with substantial copies.
 
-BUSL is, by its own terms, *not* an Open Source licence — the OSI definition
-forbids restricting fields of endeavour, commercial use included. So this is
-**source available** now and genuinely open source later, on a fixed date.
-
-Copyright © 2026 Nurettin Yasin. See [LICENSE](LICENSE); for commercial terms
-before the Change Date, open an issue.
+Copyright © 2026 Nurettin Yasin. See [LICENSE](LICENSE).
 
 ---
 
