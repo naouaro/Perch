@@ -50,11 +50,19 @@ rule, not a missing feature — iOS apps can only install through the App Store,
 TestFlight, or a build you make yourself. Perch isn't on the App Store yet, so
 for now you build it from this repo (you need a Mac with Xcode):
 
-1. Open `Perch.xcodeproj` in Xcode.
-2. Plug in your iPhone/iPad and pick it as the run destination.
-3. Under **Signing & Capabilities**, set **Team** to your own Apple ID and
-   change the bundle identifier to something of yours.
-4. Press ⌘R.
+1. Open `Perch.xcodeproj` in Xcode. First time only: **Xcode ▸ Settings ▸
+   Accounts ▸ +** and sign in with your Apple ID.
+2. Plug in your iPhone/iPad and pick it as the run destination (top bar).
+3. Select the **Perch** target ▸ **Signing & Capabilities**, set **Team** to
+   your Apple ID, and change the bundle identifier to something of yours
+   (e.g. `com.yourname.perch`) so it's unique.
+4. Press ⌘R. Xcode builds and installs it.
+5. **On the device, first run only** — two steps iOS requires for any
+   self-built app, or it won't open:
+   - **Enable Developer Mode:** Settings ▸ Privacy & Security ▸ Developer Mode
+     ▸ on, then restart the device.
+   - **Trust the certificate:** Settings ▸ General ▸ VPN & Device Management ▸
+     tap your Apple ID ▸ Trust. (Skip this and you get "Untrusted Developer".)
 
 A free Apple ID works, but the app stops opening after 7 days (just rebuild to
 renew); a paid Apple Developer account ($99/yr) keeps it for a year and enables
