@@ -211,15 +211,21 @@ struct TeamTableView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
 
-            // Precedence: a booked meeting settles the question outright, then
-            // an open follow-up ("picked up"), then whatever the model said.
+            // The status column always shows the member's real status — the
+            // same one the detail view shows — so the two never disagree. A
+            // booked meeting is the one thing that genuinely overrides it
+            // ("Scheduled"). "On it" is about *your* action, not their status,
+            // so it rides alongside as a small marker rather than masking it.
             Group {
                 if let booking = scheduled[member.slackUserID] {
                     ScheduledPill(booking: booking, compact: compact)
-                } else if member.waitingOnMe, (openFollowUps[member.slackUserID] ?? 0) > 0 {
-                    OnItPill(count: openFollowUps[member.slackUserID] ?? 0, compact: compact)
                 } else {
-                    StatusPill(status: member.status, compact: compact)
+                    HStack(spacing: 5) {
+                        StatusPill(status: member.status, compact: compact)
+                        if !compact, member.waitingOnMe, (openFollowUps[member.slackUserID] ?? 0) > 0 {
+                            OnItPill(count: openFollowUps[member.slackUserID] ?? 0, compact: true)
+                        }
+                    }
                 }
             }
             .frame(width: compact ? Layout.statusCompact : Layout.status, alignment: .leading)
@@ -406,7 +412,7 @@ struct TeamTableView: View {
         static let gutter: CGFloat = 12
         static let nameMin: CGFloat = 150
         static let date: CGFloat = 92
-        static let status: CGFloat = 132
+        static let status: CGFloat = 164
         static let statusCompact: CGFloat = 34
         static let load: CGFloat = 74
         static let action: CGFloat = 122
