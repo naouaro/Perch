@@ -35,6 +35,12 @@ final class WhatsAppBaileysClient: ObservableObject {
     @Published private(set) var qrString: String?
     @Published private(set) var knownChatCount = 0
 
+    /// WhatsApp streams history in chunks over several minutes after a fresh
+    /// link. These track it so the UI can show progress and tell the user to
+    /// wait rather than relink (which restarts the sync from zero).
+    @Published private(set) var historyProgress: Int?      // 0–100, nil once done/idle
+    @Published private(set) var historySyncComplete = false
+
     /// A genuinely new inbound WhatsApp message, forwarded from the sidecar's
     /// `new-message` event. WhatsAppWatcher subscribes to drive notifications
     /// and re-analysis — the mirror of SlackWatcher reacting to new Slack DMs.
@@ -203,6 +209,8 @@ final class WhatsAppBaileysClient: ObservableObject {
 
         connectionState = .starting
         qrString = nil
+        historyProgress = nil
+        historySyncComplete = false
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: node)
@@ -303,6 +311,18 @@ final class WhatsAppBaileysClient: ObservableObject {
             qrString = nil
         case "store-updated":
             if let count = data as? Int { knownChatCount = count }
+        case "history-progress":
+            if let dict = data as? [String: Any] {
+                let isLatest = dict["isLatest"] as? Bool ?? false
+                if let total = dict["total"] as? Int { knownChatCount = total }
+                if isLatest {
+                    historyProgress = nil
+                    historySyncComplete = true
+                } else {
+                    historyProgress = dict["progress"] as? Int
+                    historySyncComplete = false
+                }
+            }
         case "new-message":
             if let dict = data as? [String: Any], let jid = dict["jid"] as? String {
                 incoming.send(Incoming(

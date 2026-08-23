@@ -218,6 +218,10 @@ async function connect() {
     }
     for (const m of histMsgs) recordMessage(m, { markUnread: false })
     debugLog(`history.set chats+${histChats.length} msgs+${histMsgs.length} isLatest=${h.isLatest} progress=${h.progress} syncType=${h.syncType} → total chats ${chats.size}`)
+    // Let Perch show progress so the user waits instead of relinking (which
+    // restarts the sync from zero). progress climbs 0→100; isLatest marks the
+    // final chunk.
+    emit('history-progress', { progress: h.progress ?? null, isLatest: !!h.isLatest, total: chats.size })
     emit('store-updated', chats.size)
     saveCacheSoon()
   })

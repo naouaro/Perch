@@ -50,7 +50,15 @@ final class WhatsAppAnalyzer: ObservableObject {
             return
         }
         guard !all.isEmpty else {
-            lastError = "The WhatsApp bridge has no conversations to read. This happens when the device was linked before full-history sync — unlink and relink (WhatsApp tab ▸ Unlink, then Link WhatsApp) to pull your chats in."
+            #if os(macOS)
+            if let progress = WhatsAppBaileysClient.shared.historyProgress {
+                lastError = "WhatsApp history is still syncing (\(progress)%). Give it a few minutes — the count climbs in waves — then Sync again. Don't relink or it restarts."
+            } else {
+                lastError = "No conversations synced yet. If you just linked, wait a minute for the first history chunk; if it never arrives, unlink and relink once (and leave it running)."
+            }
+            #else
+            lastError = "No conversations yet."
+            #endif
             return
         }
         await runAnalysis(all, context: context)

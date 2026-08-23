@@ -100,6 +100,20 @@ struct WhatsAppView: View {
                 }
                 .foregroundStyle(.orange)
             } else {
+                if let progress = baileys.historyProgress {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Syncing your WhatsApp history… \(progress)%", systemImage: "arrow.down.circle")
+                            .foregroundStyle(.blue)
+                        ProgressView(value: Double(progress), total: 100)
+                        Text("\(baileys.knownChatCount) conversations so far. Keep Perch open — this takes several minutes and arrives in waves. **Don't relink**, or it restarts from zero.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if baileys.historySyncComplete {
+                    Label("History sync complete — \(baileys.knownChatCount) conversations", systemImage: "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
                 HStack {
                     Button {
                         Task {
