@@ -103,10 +103,11 @@ struct ClaudeCodeClient: TeamStatusEngine {
 
     {"members":[{"slack_user_id":"U123","status":"waiting_on_you","headline":"…",\
     "detail":"…","waiting_on_you":true,"confidence":"high","evidence":["#chan: …"],\
-    "needs_task":true,"suggested_task":"…","meeting_request":false,"meeting_topic":"","meeting_request_quote":"","promised_deadline":"","promised_quote":"","promised_kind":""}]}
+    "needs_task":true,"suggested_task":"…","suggested_tasks":["…","…"],"meeting_request":false,"meeting_topic":"","meeting_request_quote":"","promised_deadline":"","promised_quote":"","promised_kind":""}]}
 
     `status` is one of: waiting_on_you, blocked, working, idle, unknown.
     `confidence` is one of: low, medium, high.
+    `suggested_tasks` is one imperative title per DISTINCT thing they've asked you to do — split several requests in one message into several items. `suggested_task` is the single most important of them.
     Exactly one entry per roster member.
     """
 

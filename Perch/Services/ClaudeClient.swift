@@ -14,6 +14,20 @@ struct MemberVerdict: Decodable {
     let needsTask: Bool
     /// Imperative title for that work; empty when a reply suffices.
     let suggestedTask: String
+    /// One title per DISTINCT thing they've asked you to do — so several
+    /// requests in a single message become several tasks. Optional so an older
+    /// model reply that omits it still decodes.
+    let suggestedTasks: [String]?
+
+    /// The distinct tasks, from the array when present, else the single one.
+    var tasks: [String] {
+        let list = (suggestedTasks ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !list.isEmpty { return list }
+        let single = suggestedTask.trimmingCharacters(in: .whitespacesAndNewlines)
+        return single.isEmpty ? [] : [single]
+    }
     /// They are asking for time with you, not just an answer.
     let meetingRequest: Bool
     /// What the meeting would be about, for the invite title.
@@ -35,6 +49,7 @@ struct MemberVerdict: Decodable {
         case waitingOnYou = "waiting_on_you"
         case needsTask = "needs_task"
         case suggestedTask = "suggested_task"
+        case suggestedTasks = "suggested_tasks"
         case meetingRequest = "meeting_request"
         case meetingTopic = "meeting_topic"
         case meetingRequestQuote = "meeting_request_quote"
@@ -247,7 +262,7 @@ struct ClaudeClient: TeamStatusEngine {
                     "required": [
                         "slack_user_id", "status", "headline",
                         "detail", "waiting_on_you", "confidence", "evidence",
-                        "needs_task", "suggested_task",
+                        "needs_task", "suggested_task", "suggested_tasks",
                         "meeting_request", "meeting_topic", "meeting_request_quote",
                         "promised_deadline", "promised_quote", "promised_kind"
                     ],
@@ -289,7 +304,12 @@ struct ClaudeClient: TeamStatusEngine {
                         ],
                         "suggested_task": [
                             "type": "string",
-                            "description": "Imperative task title under ten words, or an empty string."
+                            "description": "The single most important task title, or an empty string. (suggested_tasks holds the full list.)"
+                        ],
+                        "suggested_tasks": [
+                            "type": "array",
+                            "description": "One imperative title (under ten words) per DISTINCT thing they've asked you to do. When one message contains several requests, split them into separate items here. Empty when a reply suffices.",
+                            "items": ["type": "string"]
                         ],
                         "meeting_request": [
                             "type": "boolean",

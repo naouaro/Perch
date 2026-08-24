@@ -48,6 +48,9 @@ final class TeamMember {
     var waitingOnMe: Bool = false
     /// The model's read on whether clearing this needs scheduled work.
     var needsTask: Bool = false
+    /// Every distinct task from their request(s), so one message asking for
+    /// several things becomes several tasks. `suggestedTask` is the first.
+    var suggestedTasks: [String] = []
     /// Its suggested title for that work.
     var suggestedTask: String = ""
     /// They asked for time with you rather than an answer.

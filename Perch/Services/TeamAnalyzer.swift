@@ -841,6 +841,7 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = false
                 member.needsTask = false
                 member.suggestedTask = ""
+                member.suggestedTasks = []
                 member.wantsMeeting = false
                 member.meetingTopic = ""
             } else if let verdict = verdictsByID[user.id] {
@@ -852,6 +853,7 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = verdict.waitingOnYou
                 member.needsTask = verdict.needsTask
                 member.suggestedTask = verdict.suggestedTask
+                member.suggestedTasks = verdict.tasks
                 applyPromise(verdict, to: member, transcript: transcript, context: context)
                 member.wantsMeeting = verdict.meetingRequest
                     && verifiedMeetings.contains(user.id)
@@ -865,6 +867,7 @@ final class TeamAnalyzer: ObservableObject {
                 member.waitingOnMe = false
                 member.needsTask = false
                 member.suggestedTask = ""
+                member.suggestedTasks = []
                 member.wantsMeeting = false
                 member.meetingTopic = ""
             }
@@ -905,31 +908,38 @@ final class TeamAnalyzer: ObservableObject {
     /// otherwise every refresh would deposit another copy.
     private func autoCreateTasks(for account: SlackAccount, context: ModelContext) {
         let open = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
-        var covered = Set(
-            open.filter { !$0.isDone }.compactMap(\.requesterSlackUserID)
-        )
+
+        // De-duplicate by requester + normalised title, so a person with
+        // several requests gets several tasks, but re-running never adds a
+        // duplicate of one already open.
+        func key(_ requester: String?, _ title: String) -> String {
+            (requester ?? "") + "|" + title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        var covered = Set(open.filter { !$0.isDone }.map { key($0.requesterSlackUserID, $0.title) })
         var nextIndex = (open.map(\.sortIndex).max() ?? 0) + 1
 
-        for member in account.allMembers
-        where member.waitingOnMe
-            && member.needsTask
-            && !member.suggestedTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !covered.contains(member.slackUserID) {
+        for member in account.allMembers where member.waitingOnMe && member.needsTask {
+            let titles = member.suggestedTasks.isEmpty ? [member.suggestedTask] : member.suggestedTasks
+            for rawTitle in titles {
+                let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                let taskKey = key(member.slackUserID, title)
+                guard !title.isEmpty, !covered.contains(taskKey) else { continue }
 
-            let task = TaskItem(
-                title: member.suggestedTask,
-                notes: member.detail,
-                priority: .high,
-                sortIndex: nextIndex,
-                requesterSlackUserID: member.slackUserID,
-                requesterName: member.bestName
-            )
-            task.autoCreated = true
-            context.insert(task)
+                let task = TaskItem(
+                    title: title,
+                    notes: member.detail,
+                    priority: .high,
+                    sortIndex: nextIndex,
+                    requesterSlackUserID: member.slackUserID,
+                    requesterName: member.bestName
+                )
+                task.autoCreated = true
+                context.insert(task)
 
-            covered.insert(member.slackUserID)
-            nextIndex += 1
-            tasksCreated += 1
+                covered.insert(taskKey)
+                nextIndex += 1
+                tasksCreated += 1
+            }
         }
     }
 
@@ -1031,6 +1041,12 @@ final class TeamAnalyzer: ObservableObject {
     - suggested_task: when needs_task is true, an imperative title under ten \
     words, written from the user's side: "Send Sara the Q3 cost centre", \
     "Review Tarek's contract draft". Empty string when needs_task is false.
+    - suggested_tasks: the FULL list of distinct things they've asked you to \
+    do, one imperative title each. When a single message bundles several \
+    requests — "send me the report, approve my leave, and add me to the repo" \
+    — split them into three separate items here, not one lumped title. When \
+    there's only one task, it's a one-item list; when a reply suffices, it's \
+    empty. suggested_task should be the first / most important of these.
     - meeting_request: true ONLY when they explicitly ask for synchronous time. \
     The words asking for it must actually be present: "do you have 15 minutes", \
     "can we jump on a call", "let's hop on a quick sync", "when are you free", \
