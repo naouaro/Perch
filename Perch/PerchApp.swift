@@ -26,7 +26,7 @@ struct PerchApp: App {
     static private(set) var syncStartupError: String?
 
     let sharedModelContainer: ModelContainer = {
-        let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self, WhatsAppThread.self])
+        let schema = Schema([TaskItem.self, Project.self, SlackAccount.self, TeamMember.self, AvailabilityRule.self, GoogleAccount.self, MeetingBooking.self, WhatsAppThread.self, MeetingRecap.self])
 
         // Try CloudKit first. Any failure (no capability, no iCloud account,
         // no network entitlement) falls through to local rather than taking

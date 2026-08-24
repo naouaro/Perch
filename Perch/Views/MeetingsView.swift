@@ -39,6 +39,7 @@ struct MeetingsView: View {
                     slotLengthCard
                     availabilityCard
                     previewCard
+                    FirefliesRecapsView()
                 }
                 .padding(14)
             }
