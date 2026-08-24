@@ -21,6 +21,9 @@ struct ScheduleMeetingView: View {
 
     let member: TeamMember
 
+    enum Mode: Hashable { case schedule, now }
+    @State private var mode: Mode = .schedule
+
     @State private var slots: [MeetingSlot] = []
     @State private var selectedSlot: MeetingSlot?
     @State private var title = ""
@@ -71,12 +74,25 @@ struct ScheduleMeetingView: View {
                     .padding(.vertical, 2)
                 }
 
-                slotSection
+                Section {
+                    Picker("Mode", selection: $mode) {
+                        Text("Schedule").tag(Mode.schedule)
+                        Text("Meet now").tag(Mode.now)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } footer: {
+                    Text(mode == .now
+                         ? "Creates a Google Meet starting now and sends them the link to hop on right away."
+                         : "Finds the earliest free slot and books it on your calendar.")
+                }
+
+                if mode == .schedule { slotSection }
                 detailsSection
                 notifySection
             }
             .formStyle(.grouped)
-            .navigationTitle("Schedule a meeting")
+            .navigationTitle(mode == .now ? "Meet now" : "Schedule a meeting")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(isSending)
@@ -85,15 +101,18 @@ struct ScheduleMeetingView: View {
                     Button(action: book) {
                         HStack(spacing: 6) {
                             if isSending { ProgressView().controlSize(.small) }
-                            Text(isSending ? "Booking…" : "Book & send")
+                            Text(isSending
+                                 ? (mode == .now ? "Starting…" : "Booking…")
+                                 : (mode == .now ? "Start & send" : "Book & send"))
                         }
                     }
-                    .disabled(selectedSlot == nil || trimmedTitle.isEmpty || isSending)
+                    .disabled(trimmedTitle.isEmpty || isSending || (mode == .schedule && selectedSlot == nil))
                 }
             }
             .task { await loadSlots() }
             .onChange(of: selectedSlot) { _, _ in regenerateMessage() }
             .onChange(of: trimmedTitle) { _, _ in regenerateMessage() }
+            .onChange(of: mode) { _, _ in regenerateMessage() }
         }
         .frame(minWidth: 460, minHeight: 580)
     }
@@ -231,7 +250,13 @@ struct ScheduleMeetingView: View {
     }
 
     private func regenerateMessage() {
-        guard !messageEdited, let slot = selectedSlot else { return }
+        guard !messageEdited else { return }
+        if mode == .now {
+            let about = trimmedTitle.isEmpty ? "" : " about \(trimmedTitle)"
+            message = "Hi \(member.bestName), do you have a few minutes for a quick call now\(about)? Here's the link:"
+            return
+        }
+        guard let slot = selectedSlot else { return }
         message = MeetingBooker.bookedMessage(
             name: member.bestName, slot: slot, topic: trimmedTitle, link: nil
         )
@@ -243,7 +268,21 @@ struct ScheduleMeetingView: View {
     // MARK: - Booking
 
     private func book() {
-        guard let slot = selectedSlot, !trimmedTitle.isEmpty else { return }
+        guard !trimmedTitle.isEmpty else { return }
+
+        // "Now" starts immediately for one slot's length; "Schedule" uses the
+        // chosen future slot.
+        let start: Date
+        let end: Date
+        if mode == .now {
+            start = Date()
+            end = start.addingTimeInterval(TimeInterval(slotMinutes * 60))
+        } else {
+            guard let slot = selectedSlot else { return }
+            start = slot.start
+            end = slot.end
+        }
+
         guard let google = chosenAccount else {
             error = "Connect a Google account in Calendar settings first."
             return
@@ -262,9 +301,9 @@ struct ScheduleMeetingView: View {
             do {
                 let event = try await GoogleCalendarClient(account: google).createMeeting(
                     title: trimmedTitle,
-                    description: "Scheduled from Perch.",
-                    start: slot.start,
-                    end: slot.end,
+                    description: mode == .now ? "Instant meeting from Perch." : "Scheduled from Perch.",
+                    start: start,
+                    end: end,
                     attendeeEmails: [member.email].compactMap { $0 }
                 )
 
@@ -286,8 +325,8 @@ struct ScheduleMeetingView: View {
                     workspaceName: member.account?.teamName ?? "",
                     topic: trimmedTitle,
                     outcome: .booked,
-                    start: slot.start,
-                    end: slot.end,
+                    start: start,
+                    end: end,
                     meetLink: event.meetLink,
                     calendarAccountEmail: google.email,
                     messageSent: text
