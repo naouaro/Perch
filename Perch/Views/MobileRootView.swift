@@ -17,6 +17,7 @@ enum ProjectSelection: Hashable {
 struct MobileRootView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: [SortDescriptor(\Project.sortIndex)]) private var projects: [Project]
+    @Query(sort: [SortDescriptor(\Workspace.sortIndex)]) private var workspaces: [Workspace]
     @Query private var allTasks: [TaskItem]
     @Query private var teamMembers: [TeamMember]
 
@@ -24,6 +25,9 @@ struct MobileRootView: View {
     @State private var showingNewProject = false
     @State private var showingSettings = false
     @State private var projectToEdit: Project?
+    @State private var showingNewWorkspace = false
+    @State private var workspaceToEdit: Workspace?
+    @State private var newProjectWorkspace: Workspace?
 
     private var selectedProject: Project? {
         if case .project(let id) = selection {
@@ -68,33 +72,49 @@ struct MobileRootView: View {
                     }
                 }
 
-                Section("Projects") {
-                    ForEach(projects) { project in
-                        NavigationLink(value: ProjectSelection.project(project.persistentModelID)) {
-                            Label {
-                                Text(project.name)
-                            } icon: {
-                                Image(systemName: project.symbol)
-                                    .foregroundStyle(project.color)
-                            }
-                            .badge(project.activeCount)
+                // Each workspace and the projects it owns.
+                ForEach(workspaces) { workspace in
+                    Section {
+                        ForEach(workspace.allProjects.sorted { $0.sortIndex < $1.sortIndex }) { project in
+                            projectLink(project)
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                deleteProject(project)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
+                        Button {
+                            newProjectWorkspace = workspace
+                            showingNewProject = true
+                        } label: {
+                            Label("Add project", systemImage: "plus")
+                                .font(.caption)
+                        }
+                    } header: {
+                        HStack {
+                            Label(workspace.name, systemImage: workspace.symbol)
+                                .foregroundStyle(workspace.color)
+                            Spacer()
                             Button {
-                                projectToEdit = project
+                                workspaceToEdit = workspace
                             } label: {
-                                Label("Edit", systemImage: "pencil")
+                                Image(systemName: "ellipsis.circle")
                             }
-                            .tint(.orange)
                         }
                     }
+                }
 
+                // Projects not in any workspace.
+                let ungrouped = projects.filter { $0.workspace == nil }
+                if !ungrouped.isEmpty {
+                    Section(workspaces.isEmpty ? "Projects" : "No workspace") {
+                        ForEach(ungrouped) { projectLink($0) }
+                    }
+                }
+
+                Section {
                     Button {
+                        showingNewWorkspace = true
+                    } label: {
+                        Label("New Workspace", systemImage: "building.2")
+                    }
+                    Button {
+                        newProjectWorkspace = nil
                         showingNewProject = true
                     } label: {
                         Label("New Project", systemImage: "plus.circle")
@@ -140,10 +160,41 @@ struct MobileRootView: View {
             SlackAccountsView()
         }
         .sheet(isPresented: $showingNewProject) {
-            ProjectEditView()
+            ProjectEditView(initialWorkspace: newProjectWorkspace)
         }
         .sheet(item: $projectToEdit) { project in
             ProjectEditView(project: project) { deleteProject(project) }
+        }
+        .sheet(isPresented: $showingNewWorkspace) {
+            WorkspaceEditView()
+        }
+        .sheet(item: $workspaceToEdit) { workspace in
+            WorkspaceEditView(workspace: workspace) { context.delete(workspace) }
+        }
+    }
+
+    @ViewBuilder
+    private func projectLink(_ project: Project) -> some View {
+        NavigationLink(value: ProjectSelection.project(project.persistentModelID)) {
+            Label {
+                Text(project.name)
+            } icon: {
+                Image(systemName: project.symbol).foregroundStyle(project.color)
+            }
+            .badge(project.activeCount)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                deleteProject(project)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            Button {
+                projectToEdit = project
+            } label: {
+                Label("Edit", systemImage: "pencil")
+            }
+            .tint(.orange)
         }
     }
 

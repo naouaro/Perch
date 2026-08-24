@@ -9,8 +9,8 @@ import SwiftData
 ///   board as the detail.
 struct RootView: View {
     @Environment(\.modelContext) private var context
-    @AppStorage("didSeedSampleData") private var didSeedSampleData = false
     @AppStorage("didFinishWelcome") private var didFinishWelcome = false
+    @AppStorage("didPurgeSampleData") private var didPurgeSampleData = false
     @State private var showingWelcome = false
 
     var body: some View {
@@ -21,9 +21,14 @@ struct RootView: View {
                 // board and a gear icon to find.
                 if !didFinishWelcome { showingWelcome = true }
                 ReminderCenter.shared.requestAuthorizationIfNeeded()
-                if !didSeedSampleData {
-                    SampleData.seedIfEmpty(context)
-                    didSeedSampleData = true
+
+                // No more sample data — Perch starts clean. Remove any that a
+                // previous version seeded (once). Matched narrowly so real work
+                // is never touched: the seed projects by name+icon, the seed
+                // tasks by exact title and only if not auto-created.
+                if !didPurgeSampleData {
+                    SampleData.purge(context)
+                    didPurgeSampleData = true
                 }
                 #if os(macOS)
                 // Bring the WhatsApp bridge up if linked, so it keeps syncing

@@ -149,11 +149,15 @@ struct MacFloatingRoot: View {
     @Environment(\.modelContext) private var context
     @StateObject private var manager = FloatingWindowManager()
     @Query(sort: [SortDescriptor(\Project.sortIndex)]) private var projects: [Project]
+    @Query(sort: [SortDescriptor(\Workspace.sortIndex)]) private var workspaces: [Workspace]
 
     @State private var selectedProjectID: PersistentIdentifier?
     @State private var showingNewProject = false
     @State private var projectToEdit: Project?
     @State private var showingSettings = false
+    @State private var showingNewWorkspace = false
+    @State private var workspaceToEdit: Workspace?
+    @State private var newProjectWorkspace: Workspace?
     @AppStorage("appSection") private var section: AppSection = .tasks
 
     private var selectedProject: Project? {
@@ -171,11 +175,14 @@ struct MacFloatingRoot: View {
                         manager: manager,
                         section: $section,
                         projects: projects,
+                        workspaces: workspaces,
                         selectedProject: selectedProject,
                         onSelect: { selectedProjectID = $0?.persistentModelID },
-                        onNewProject: { showingNewProject = true },
+                        onNewProject: { newProjectWorkspace = $0; showingNewProject = true },
                         onEditProject: { projectToEdit = $0 },
                         onDeleteProject: deleteProject,
+                        onNewWorkspace: { showingNewWorkspace = true },
+                        onEditWorkspace: { workspaceToEdit = $0 },
                         onSettings: { showingSettings = true }
                     )
                     switch section {
@@ -193,9 +200,13 @@ struct MacFloatingRoot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial)
         .background(WindowAccessor { manager.attach($0) })
-        .sheet(isPresented: $showingNewProject) { ProjectEditView() }
+        .sheet(isPresented: $showingNewProject) { ProjectEditView(initialWorkspace: newProjectWorkspace) }
         .sheet(item: $projectToEdit) { project in
             ProjectEditView(project: project) { deleteProject(project) }
+        }
+        .sheet(isPresented: $showingNewWorkspace) { WorkspaceEditView() }
+        .sheet(item: $workspaceToEdit) { workspace in
+            WorkspaceEditView(workspace: workspace) { context.delete(workspace) }
         }
         .sheet(isPresented: $showingSettings) { SlackAccountsView() }
     }
@@ -224,11 +235,14 @@ private struct FloatingTopBar: View {
     @ObservedObject var manager: FloatingWindowManager
     @Binding var section: AppSection
     let projects: [Project]
+    let workspaces: [Workspace]
     let selectedProject: Project?
     let onSelect: (Project?) -> Void
-    let onNewProject: () -> Void
+    let onNewProject: (Workspace?) -> Void
     let onEditProject: (Project) -> Void
     let onDeleteProject: (Project) -> Void
+    let onNewWorkspace: () -> Void
+    let onEditWorkspace: (Workspace) -> Void
     let onSettings: () -> Void
 
     var body: some View {
@@ -293,19 +307,47 @@ private struct FloatingTopBar: View {
             Button { onSelect(nil) } label: {
                 Label("All Tasks", systemImage: "tray.full")
             }
-            if !projects.isEmpty {
+
+            // Each workspace is a submenu of its projects.
+            ForEach(workspaces) { workspace in
+                Menu {
+                    ForEach(workspace.allProjects.sorted { $0.sortIndex < $1.sortIndex }) { project in
+                        Button { onSelect(project) } label: {
+                            Label(project.name, systemImage: project.symbol)
+                        }
+                    }
+                    Divider()
+                    Button { onNewProject(workspace) } label: {
+                        Label("Add project…", systemImage: "plus")
+                    }
+                    Button { onEditWorkspace(workspace) } label: {
+                        Label("Edit workspace…", systemImage: "pencil")
+                    }
+                } label: {
+                    Label(workspace.name, systemImage: workspace.symbol)
+                }
+            }
+
+            // Projects with no workspace.
+            let ungrouped = projects.filter { $0.workspace == nil }
+            if !ungrouped.isEmpty {
                 Divider()
-                ForEach(projects) { project in
+                ForEach(ungrouped) { project in
                     Button { onSelect(project) } label: {
                         Label(project.name, systemImage: project.symbol)
                     }
                 }
             }
+
             Divider()
-            Button { onNewProject() } label: {
+            Button { onNewProject(nil) } label: {
                 Label("New Project…", systemImage: "plus")
             }
+            Button { onNewWorkspace() } label: {
+                Label("New Workspace…", systemImage: "building.2")
+            }
             if let selected = selectedProject {
+                Divider()
                 Button { onEditProject(selected) } label: {
                     Label("Edit “\(selected.name)”…", systemImage: "pencil")
                 }

@@ -11,6 +11,10 @@ final class Project {
     var createdAt: Date = Date.now
     var sortIndex: Double = 0
 
+    /// The workspace this project belongs to (nil = ungrouped). Set as the
+    /// inverse of `Workspace.projects`.
+    var workspace: Workspace?
+
     /// Tasks belonging to this project. Deleting a project detaches its tasks
     /// (they fall back to "All Tasks") rather than deleting them.
     /// Optional because CloudKit requires every relationship to be optional;

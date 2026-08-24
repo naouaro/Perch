@@ -6,23 +6,29 @@ struct ProjectEditView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query private var projects: [Project]
+    @Query(sort: [SortDescriptor(\Workspace.sortIndex)]) private var workspaces: [Workspace]
 
     let project: Project?
     var onDelete: (() -> Void)?
     /// Called with the freshly inserted project when creating a new one.
     var onCreate: ((Project) -> Void)?
+    /// Pre-selects a workspace when creating a project from inside one.
+    var initialWorkspace: Workspace?
 
     @State private var name: String
     @State private var colorIndex: Int
     @State private var symbol: String
+    @State private var selectedWorkspace: Workspace?
 
-    init(project: Project? = nil, onDelete: (() -> Void)? = nil, onCreate: ((Project) -> Void)? = nil) {
+    init(project: Project? = nil, initialWorkspace: Workspace? = nil, onDelete: (() -> Void)? = nil, onCreate: ((Project) -> Void)? = nil) {
         self.project = project
+        self.initialWorkspace = initialWorkspace
         self.onDelete = onDelete
         self.onCreate = onCreate
         _name = State(initialValue: project?.name ?? "")
         _colorIndex = State(initialValue: project?.colorIndex ?? 0)
         _symbol = State(initialValue: project?.symbol ?? "folder")
+        _selectedWorkspace = State(initialValue: project?.workspace ?? initialWorkspace)
     }
 
     private var trimmedName: String {
@@ -34,6 +40,17 @@ struct ProjectEditView: View {
             Form {
                 Section("Name") {
                     TextField("Project name", text: $name)
+                }
+
+                if !workspaces.isEmpty {
+                    Section("Workspace") {
+                        Picker("Workspace", selection: $selectedWorkspace) {
+                            Text("No workspace").tag(Workspace?.none)
+                            ForEach(workspaces) { workspace in
+                                Text(workspace.name).tag(Workspace?.some(workspace))
+                            }
+                        }
+                    }
                 }
 
                 Section("Color") {
@@ -117,6 +134,7 @@ struct ProjectEditView: View {
             project.name = trimmedName
             project.colorIndex = colorIndex
             project.symbol = symbol
+            project.workspace = selectedWorkspace
         } else {
             let nextIndex = (projects.map(\.sortIndex).max() ?? 0) + 1
             let newProject = Project(
@@ -125,6 +143,7 @@ struct ProjectEditView: View {
                 symbol: symbol,
                 sortIndex: nextIndex
             )
+            newProject.workspace = selectedWorkspace
             context.insert(newProject)
             onCreate?(newProject)
         }
