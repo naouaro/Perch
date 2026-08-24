@@ -307,7 +307,11 @@ enum MeetingBooker {
     static func bookedMessage(name: String, slot: MeetingSlot, topic: String, link: String?) -> String {
         let first = name.split(separator: " ").first.map(String.init) ?? name
         let when = slot.start.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-        var lines = ["Hi \(first) — I've put us down for \(when) at \(slot.rangeLabel)."]
+        // Always state the timezone: a teammate in another region reading a
+        // bare "Wednesday 12:00" can otherwise book the wrong day. The calendar
+        // invite shows their local time; this makes the words agree with it.
+        let zone = slot.start.formatted(.dateTime.timeZone(.genericName(.short)))
+        var lines = ["Hi \(first) — I've put us down for \(when) at \(slot.rangeLabel) (\(zone))."]
         if !topic.isEmpty { lines.append("Topic: \(topic)") }
         if let link { lines.append(link) }
         lines.append("The invite is in your calendar. If that time doesn't work, say so and I'll move it.")

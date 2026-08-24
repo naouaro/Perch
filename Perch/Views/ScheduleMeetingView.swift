@@ -110,9 +110,13 @@ struct ScheduleMeetingView: View {
                 }
             }
             .task { await loadSlots() }
-            .onChange(of: selectedSlot) { _, _ in regenerateMessage() }
+            // Changing the slot or mode must refresh the time in the message —
+            // otherwise an edited message could go out stating a slot you no
+            // longer booked. Reset the "edited" flag so the template rebuilds
+            // with the correct time.
+            .onChange(of: selectedSlot) { _, _ in messageEdited = false; regenerateMessage() }
+            .onChange(of: mode) { _, _ in messageEdited = false; regenerateMessage() }
             .onChange(of: trimmedTitle) { _, _ in regenerateMessage() }
-            .onChange(of: mode) { _, _ in regenerateMessage() }
         }
         .frame(minWidth: 460, minHeight: 580)
     }
