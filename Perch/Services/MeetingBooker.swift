@@ -53,25 +53,48 @@ enum MeetingBooker {
         var handled = 0
         var claimed: [MeetingSlot] = []
 
+        // Perch can only book when both are set up: a connected calendar (to
+        // create the Meet) and availability rules (to know when). If either is
+        // missing, the honest move is to stay quiet toward the requester and
+        // tell the user to finish setup — never send "no free slot this week",
+        // which is false when the real problem is configuration.
+        let hasCalendar = googleAccounts.contains { $0.isEnabled }
+        let hasAvailability = rules.contains { $0.isEnabled && $0.isValid }
+
         for request in requests {
             // Don't act twice on the same person's request.
             if hasRecentBooking(for: request.member.slackUserID, context: context) { continue }
+
+            if !hasCalendar {
+                await defer_(request: request, account: account, slack: slack,
+                             reason: .noCalendar, context: context)
+                handled += 1
+                continue
+            }
+            if !hasAvailability {
+                await defer_(request: request, account: account, slack: slack,
+                             reason: .notConfigured, context: context)
+                handled += 1
+                continue
+            }
 
             let slot = firstFreeSlotThisWeek(
                 rules: rules, slotMinutes: slotMinutes,
                 bufferMinutes: bufferMinutes, excluding: claimed
             )
-            if let slot { claimed.append(slot) }
 
             if let slot, let google = pickCalendar(for: request.member, from: googleAccounts) {
+                claimed.append(slot)
                 await book(
                     slot: slot, request: request, account: account,
                     google: google, slack: slack, context: context
                 )
             } else {
+                // Calendar + availability are set, but the week is genuinely
+                // full — the one case where deferring to next week is honest.
                 await defer_(
                     request: request, account: account, slack: slack,
-                    reason: slot == nil ? .noSlot : .noCalendar, context: context
+                    reason: .noSlot, context: context
                 )
             }
             handled += 1
@@ -208,7 +231,7 @@ enum MeetingBooker {
 
     // MARK: - Deferral
 
-    private enum DeferReason { case noSlot, noCalendar }
+    private enum DeferReason { case noSlot, noCalendar, notConfigured }
 
     private static func defer_(
         request: Request,
@@ -219,9 +242,20 @@ enum MeetingBooker {
     ) async {
         let member = request.member
 
-        // With no calendar connected there is nothing to offer and nothing to
-        // apologise for — record it and stay quiet rather than message them.
+        // Setup gaps (no calendar, or no availability) can't be booked and
+        // aren't the requester's problem — record it and tell the *user* what
+        // to fix, staying silent toward the requester rather than sending a
+        // false "no slot" note.
         guard reason == .noSlot else {
+            let failureReason: String
+            let note: String
+            if reason == .notConfigured {
+                failureReason = "No meeting availability configured, so nothing could be booked."
+                note = "Set your meeting availability (Meetings tab) so Perch can book — nothing was sent to them."
+            } else {
+                failureReason = "No Google account connected, so nothing could be booked."
+                note = "Connect a Google calendar (Calendar tab) so Perch can book — nothing was sent to them."
+            }
             context.insert(MeetingBooking(
                 requesterSlackUserID: member.slackUserID,
                 requesterName: member.bestName,
@@ -229,11 +263,11 @@ enum MeetingBooker {
                 workspaceName: account.teamName,
                 topic: request.topic,
                 outcome: .failed,
-                failureReason: "No Google account connected, so nothing could be booked."
+                failureReason: failureReason
             ))
             ReminderCenter.shared.notify(
                 title: "\(member.bestName) asked to meet",
-                body: "No Google calendar connected — nothing was booked or sent."
+                body: note
             )
             return
         }
