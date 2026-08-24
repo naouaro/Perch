@@ -183,9 +183,7 @@ struct ScheduleMeetingView: View {
         defer { isLoading = false }
 
         if title.isEmpty {
-            title = member.meetingTopic.isEmpty
-                ? "\(member.bestName) & you"
-                : member.meetingTopic
+            title = bestAgenda()
         }
 
         let enabled = googleAccounts.filter(\.isEnabled)
@@ -204,6 +202,27 @@ struct ScheduleMeetingView: View {
         slots = CalendarStore.shared.free(planned)
         selectedSlot = slots.first
         regenerateMessage()
+    }
+
+    /// The meeting's agenda, from the most specific context available rather
+    /// than a generic "you & me": what they explicitly asked to meet about,
+    /// then an open task tied to them (the thing that prompted the meeting),
+    /// then the analysis's read on what they need, and only then a fallback.
+    private func bestAgenda() -> String {
+        if !member.meetingTopic.isEmpty { return member.meetingTopic }
+
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        if let task = tasks
+            .filter({ !$0.isDone
+                && ($0.requesterSlackUserID == member.slackUserID
+                    || $0.assigneeSlackUserID == member.slackUserID) })
+            .sorted(by: { $0.createdAt > $1.createdAt })
+            .first {
+            return task.title
+        }
+
+        if !member.headline.isEmpty { return member.headline }
+        return "\(member.bestName) & you"
     }
 
     private func label(for slot: MeetingSlot) -> String {
