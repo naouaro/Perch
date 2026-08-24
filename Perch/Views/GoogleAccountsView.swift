@@ -19,22 +19,14 @@ struct GoogleAccountsView: View {
     @State private var connectError: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                credentialsSection
-                if !accounts.isEmpty { accountsSection }
-                connectSection
-                helpSection
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Google Calendar")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+        Form {
+            credentialsSection
+            if !accounts.isEmpty { accountsSection }
+            connectSection
+            helpSection
         }
-        .frame(minWidth: 480, minHeight: 560)
+        .formStyle(.grouped)
+        .navigationTitle("Google Calendar")
     }
 
     private var credentialsSection: some View {

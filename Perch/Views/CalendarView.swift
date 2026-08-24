@@ -42,7 +42,7 @@ struct CalendarView: View {
         }
         .background(platformBackground)
         #if os(macOS)
-        .sheet(isPresented: $showingSettings) { GoogleAccountsView() }
+        .sheet(isPresented: $showingSettings) { SlackAccountsView() }
         .task(id: monthKey) { await reload() }
         #endif
     }

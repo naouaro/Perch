@@ -57,6 +57,7 @@ struct SlackAccountsView: View {
         NavigationStack {
             Form {
                 anthropicSection
+                integrationsSection
                 if !accounts.isEmpty { workspacesSection }
                 connectSection
                 syncSection
@@ -69,7 +70,7 @@ struct SlackAccountsView: View {
                 helpSection
             }
             .formStyle(.grouped)
-            .navigationTitle("Team Setup")
+            .navigationTitle("Settings")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -82,6 +83,34 @@ struct SlackAccountsView: View {
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 560)
         #endif
+    }
+
+    // MARK: - Integrations & meetings (everything else lives here now)
+
+    private var integrationsSection: some View {
+        Section {
+            #if os(macOS)
+            NavigationLink {
+                GoogleAccountsView()
+            } label: {
+                Label("Google Calendar", systemImage: "calendar")
+            }
+            #endif
+            NavigationLink {
+                MeetingsView()
+            } label: {
+                Label("Meetings — availability & recaps", systemImage: "clock")
+            }
+            NavigationLink {
+                WhatsAppSettingsView()
+            } label: {
+                Label("WhatsApp", systemImage: "bubble.left.and.text.bubble.right")
+            }
+        } header: {
+            Text("Integrations & meetings")
+        } footer: {
+            Text("Everything Perch connects to, in one place: Slack and Claude above, Google Calendar, your meeting hours and Fireflies recaps, and WhatsApp here.")
+        }
     }
 
     // MARK: - Anthropic key

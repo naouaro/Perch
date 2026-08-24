@@ -153,6 +153,7 @@ struct MacFloatingRoot: View {
     @State private var selectedProjectID: PersistentIdentifier?
     @State private var showingNewProject = false
     @State private var projectToEdit: Project?
+    @State private var showingSettings = false
     @AppStorage("appSection") private var section: AppSection = .tasks
 
     private var selectedProject: Project? {
@@ -174,7 +175,8 @@ struct MacFloatingRoot: View {
                         onSelect: { selectedProjectID = $0?.persistentModelID },
                         onNewProject: { showingNewProject = true },
                         onEditProject: { projectToEdit = $0 },
-                        onDeleteProject: deleteProject
+                        onDeleteProject: deleteProject,
+                        onSettings: { showingSettings = true }
                     )
                     switch section {
                     case .tasks:    BoardView(project: selectedProject)
@@ -195,6 +197,7 @@ struct MacFloatingRoot: View {
         .sheet(item: $projectToEdit) { project in
             ProjectEditView(project: project) { deleteProject(project) }
         }
+        .sheet(isPresented: $showingSettings) { SlackAccountsView() }
     }
 
     /// Both wide tabs need more room than the task pill; meetings needs less
@@ -226,6 +229,7 @@ private struct FloatingTopBar: View {
     let onNewProject: () -> Void
     let onEditProject: (Project) -> Void
     let onDeleteProject: (Project) -> Void
+    let onSettings: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -243,6 +247,12 @@ private struct FloatingTopBar: View {
             }
 
             Spacer()
+
+            Button(action: onSettings) {
+                Image(systemName: "gearshape").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Settings — all connections and preferences")
 
             Button(action: manager.togglePin) {
                 Image(systemName: manager.isPinned ? "pin.fill" : "pin")

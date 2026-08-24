@@ -22,6 +22,7 @@ struct MobileRootView: View {
 
     @State private var selection: ProjectSelection? = .all
     @State private var showingNewProject = false
+    @State private var showingSettings = false
     @State private var projectToEdit: Project?
 
     private var selectedProject: Project? {
@@ -101,6 +102,13 @@ struct MobileRootView: View {
                 }
             }
             .navigationTitle("My Task Board")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingSettings = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                }
+            }
         } detail: {
             NavigationStack {
                 if selection == .team {
@@ -127,6 +135,9 @@ struct MobileRootView: View {
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SlackAccountsView()
         }
         .sheet(isPresented: $showingNewProject) {
             ProjectEditView()
